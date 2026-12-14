@@ -1,123 +1,122 @@
-# Forge Desk 功能设计
+# Forge feature design
 
-设计评审稿 · 2026-12-05。入口位于 Paseo 工作区的 Forge Desk 面板。一个工作区绑定一个远端仓库。首发目标为自建 Gitea、Forgejo。每次写入使用当前连接账号的仓库权限，操作前能看到目标仓库和条目编号。
+Design review draft · 2026-12-05. The entry point is the Forge panel in a Paseo workspace. Each workspace binds to one remote repository. The first targets are self-hosted Gitea and Forgejo. Every write uses the repository permissions of the current connection account, and the target repository and item number are visible before an action runs.
 
-## 日常工作
+## Daily work
 
-| 用户要做什么 | 界面和结果 | 验收重点 |
+| What the user wants | Interface and result | Acceptance focus |
 | --- | --- | --- |
-| 找任务 | Issues、PRs 分页，切换开放或已关闭，可按标题、编号和里程碑查找。打开一项后保留列表位置 | 同一个仓库的 PR 和 Issue 分开显示；切换仓库后清除旧选中项 |
-| 回应讨论 | 详情显示正文、作者、时间和评论。直接写 Markdown 或输入 @用户名，可提及人或 bot | 服务端返回成功后显示新评论；失败保留草稿；bot 的后续动作由其配置决定 |
-| 回复某一条 | 评论右上角「⋯ → 引用回复」将原文带入编辑器；支持选区的平台可只引用选中文字。允许改写、追加 @ 或取消 | 引用作为普通评论发布在当前 Issue 或 PR；保留已有输入 |
-| 关闭任务 | 普通回复框右下角显示状态操作和发表评论；文本或附件变化时同步调整按钮。确认状态操作时标出仓库、编号和动作 | 关闭 PR 不触发合并；已合并条目不可关闭；可在已关闭列表找到结果 |
-| 审查改动 | PR 详情切换「文件变更」，选文件，按增删行号定位，点行旁加号写意见。审查摘要可选择评论、批准、要求修改 | 先显示本地待提交行评数；提交时将意见关联到读取的版本；过期时保留草稿并重新定位 |
-| 跟踪版本 | 里程碑页列出截止日期、开放数、完成数；点开查看关联条目。从条目详情可指定或清除里程碑 | 支持创建、编辑、关闭与重开里程碑；进度随服务端刷新，空里程碑显示 0 项 |
-| 接入仓库 | 根据工作区 Git remote 匹配已配置的连接，多候选时显示主机和完整路径供选择 | 展示当前账号；未连接、令牌过期和缺少写权限分别说明 |
+| Find work | Issues and PRs paginate and filter by open or closed state. Search by title, number, or milestone. Opening an item keeps the list position | PRs and issues from the same repository stay separate. Changing repository clears the old selection |
+| Respond to a discussion | Details show the body, author, time, and comments. Write Markdown directly or type @ to mention a person or bot | Show the new comment after the server confirms it. Keep the draft on failure. A bot's follow-up depends on its own configuration |
+| Reply to one comment | The comment's ⋯ menu has Quote reply, which brings the original into the editor. Platforms with selection support can quote only the selected text. The user may rewrite, add mentions, or cancel | Publish the quote as an ordinary comment on the current issue or PR. Keep any existing input |
+| Close an item | The reply box shows the state action and the post button in the bottom right. Both update as text or attachments change. Confirm the state action with the repository, number, and action visible | Closing a PR never merges it. A merged item cannot be closed. The result appears in the closed list |
+| Review changes | On a PR, switch to File changes, pick a file, locate an added or removed line, and tap the plus beside it to write a note. The review summary offers Comment, Approve, or Request changes | Show the local count of line notes waiting to submit. Attach notes to the revision that was read. On a stale revision keep the draft and relocate the notes |
+| Track versions | The milestones page lists due date, open count, and closed count. Open one to see linked items. Set or clear a milestone from item details | Create, edit, close, and reopen milestones. Progress follows the server. An empty milestone shows 0 items |
+| Connect a repository | Match configured connections against the workspace Git remotes. When several match, show the host and full path | Show the current account. Explain a missing connection, an expired token, and missing write permission separately |
 
-## 评论菜单与编辑器
+## Comment menu and editor
 
-Issue 与 PR 讨论区使用同一套评论菜单。菜单以 Forgejo 17.0.1 模板为参照。演示中当前账号为 lin，可在 lin 自己的评论上试编辑和删除，也可以打开 yan 的评论比较权限差异。[Forgejo 菜单模板](https://codeberg.org/forgejo/forgejo/src/tag/v17.0.1/templates/repo/issue/view_content/context_menu.tmpl)
+Issues and PR discussions share one comment menu. The menu follows the Forgejo 17.0.1 template. In the prototype the current account is lin, so you can edit and delete lin's comments, and open yan's comments to compare permissions. [Forgejo menu template](https://codeberg.org/forgejo/forgejo/src/tag/v17.0.1/templates/repo/issue/view_content/context_menu.tmpl)
 
-| 菜单动作 | 操作结果 |
+| Menu action | Result |
 | --- | --- |
-| 复制链接、复制 Markdown | 分别复制定位到该评论的永久链接和未经渲染的原始正文。空正文隐藏 Markdown 复制项，剪贴板不可用时可手动复制。 |
-| 引用回复 | 取原评论全文或其中的选区，切到讨论编辑器的撰写页，在已有草稿后追加作者、原评论链接、逐行以 `> ` 开头的引文和空行。滚动到输入框并将光标放在引文下，用户继续输入后主动发表。 |
-| 在新 Issue 中引用 | 有创建权限且 Issues 已开启时，打开预填来源的新 Issue 草稿；用户填写标题并确认创建。 |
-| 编辑、删除 | 按作者、仓库权限和可写状态显示。编辑在该评论卡片原位载入原始 Markdown。保存或取消后就地恢复正文，保留底部新评论草稿，评论原有时间与排序均保持；修改成功后标注已编辑。删除前展示目标并确认，失败保留评论。归档仓库保持只读。 |
+| Copy link, Copy Markdown | Copy the permalink to the comment, or the raw unrendered body. Hide Copy Markdown for an empty body. If the clipboard is unavailable, copy by hand. |
+| Quote reply | Take the whole comment or the selected text, switch to the Write tab of the discussion editor, and append the author, the comment link, each quoted line prefixed with `> `, and a blank line after any existing draft. Scroll to the input and put the caret below the quote. The user posts when ready. |
+| Reference in a new issue | When the account can create issues and Issues are enabled, open a new issue draft prefilled with the source. The user writes a title and confirms creation. |
+| Edit, Delete | Shown according to author, repository permission, and writable state. Editing loads the raw Markdown in place inside the comment card. Saving or cancelling restores the body in place and keeps the new-comment draft below. The comment keeps its original time and order, and is marked edited after a successful save. Deleting shows the target and asks for confirmation, and keeps the comment on failure. Archived repositories stay read-only. |
 
-Forgejo 17 的引用入口会写入 `@作者 wrote in 原评论链接:`。GitHub 的 Quote reply 也将引用插入回复框；不同平台可以保留各自的来源格式。启用举报的 Forgejo 还可能显示举报他人内容，首版范围聚焦协作菜单，举报列为后续能力。[Forgejo 引用实现](https://codeberg.org/forgejo/forgejo/src/tag/v17.0.1/web_src/js/features/repo-legacy.js) · [GitHub 引用快捷键](https://docs.github.com/en/get-started/accessibility/keyboard-shortcuts)
+Forgejo 17 writes `@author wrote in <comment link>:` for a quote. GitHub's Quote reply also inserts the quote into the reply box, so each platform can keep its own source format. Forgejo instances with reporting enabled may also offer to report other users' content. The first release focuses on collaboration actions, and reporting comes later. [Forgejo quote implementation](https://codeberg.org/forgejo/forgejo/src/tag/v17.0.1/web_src/js/features/repo-legacy.js) · [GitHub quote shortcut](https://docs.github.com/en/get-started/accessibility/keyboard-shortcuts)
 
-### 撰写、预览和引用候选
+### Write, preview, and suggestions
 
-- 撰写和预览共享一份 Markdown。工具栏按选区插入粗体、斜体、标题、引用、代码、列表、任务、链接、表格和公式。预览、详情里的正文和已发评论使用相同渲染规则。验收样例包含 GFM 表格、行内及块级公式、代码块中的字面符号和多行引用。
-- 输入 `@` 自动列出当前账号可见的人和机器人；输入 `#` 按编号或标题查本仓库可见的 Issue、PR。候选同时展示类型、编号和标题。鼠标或触摸可选择，↑↓ 导航、Enter/Tab 选中、Esc 关闭，仅替换光标所在 token；中文输入法组词期间不提交。没有结果时可以继续写原文。
-- 图片和普通附件的当前平台支持、大小限制和上传顺序见下节。
-- 原型示例：在 #128 的 lin 评论中查看表格与公式；在 yan 评论上引用，确认来源、引文和光标；写入 `@rev` 与 `#131`，插入工具栏格式，切预览后返回撰写，选择附件并发表。编辑刚发布的评论，检查取消、保存和删除确认。
+- Write and Preview share one Markdown source. The toolbar inserts bold, italic, heading, quote, code, list, task, link, table, and math around the selection. Preview, item bodies, and posted comments use the same rendering rules. The acceptance samples cover GFM tables, inline and block math, literal symbols inside code blocks, and multi-line quotes.
+- Typing `@` lists people and bots visible to the current account. Typing `#` searches issues and PRs in this repository by number or title. Each suggestion shows type, number, and title. Use the mouse or touch to pick, ↑↓ to move, Enter or Tab to accept, and Esc to close. Only the token at the caret is replaced, and the menu never submits while an input method is composing. With no results the user can keep typing.
+- Image and file attachment support per platform, size limits, and upload order are covered below.
+- Prototype examples: open the table and math in lin's comment on #128. Quote yan's comment and check the source, the quote, and the caret. Type `@rev` and `#131`, insert toolbar formatting, switch to Preview and back to Write, choose an attachment, and post. Edit the comment you just posted and check cancel, save, and delete confirmation.
 
-### 评论图片与附件（当前实现）
+### Comment images and attachments (current implementation)
 
-适用于 Issue 和 PR 的普通对话评论，包括新评论和原地编辑。PR 文件 diff 的行级审查使用独立的文本输入框。
+This covers ordinary discussion comments on issues and PRs, including new comments and in-place edits. Line notes on a PR diff use a separate text input.
 
-| 功能 | Forgejo / Gitea | GitHub.com |
+| Feature | Forgejo / Gitea | GitHub.com |
 | --- | --- | --- |
-| 手机 Web 选照片 | 图片按钮打开系统选择器。较大的静态照片尝试缩小并转成 JPEG | 支持图片；使用 GitHub 官方附件服务 |
-| Web 选择普通文件、粘贴截图、拖入文件 | 支持。设备文件每个最多 2 MiB，照片选择器以处理后的大小计算；普通文件、粘贴和拖入直接检查原大小 | 支持图片，普通文件可贴已有链接 |
-| iOS / Android 原生 App | 可输入 daemon 工作区相对路径，每个文件最多 10 MiB。当前插件 SDK 未开放设备相册选择器 | 支持工作区图片；系统相册需宿主开放接口 |
-| 粘贴已有链接 | 图片可用 Markdown 图片语法，其他文件可用普通链接 | 同左。发布评论会向读者展示链接，访问文件仍取决于链接目标的权限 |
-| 文件存放 | 对应 Forge 实例管理的评论附件，不创建 Git 提交。实例可另行限制文件类型和大小 | 图片通过 GitHub 官方附件服务上传并关联当前仓库的访问权限，评论引用 user-attachments 链接，不创建仓库文件或分支 |
+| Pick a photo in mobile web | The image button opens the system picker. Large still photos are resized and converted to JPEG | Supported. Uses the official GitHub attachment service |
+| Pick a file, paste a screenshot, or drop a file in web | Supported. Device files are limited to 2 MiB each, measured after photo processing. Files, pastes, and drops are checked at their original size | Images are supported. Other files can be linked from an existing URL |
+| iOS / Android native app | Enter a path relative to the daemon workspace, up to 10 MiB per file. The current plugin SDK does not expose a device photo picker | Workspace images are supported. A system photo picker needs a host API |
+| Paste an existing link | Use Markdown image syntax for images and an ordinary link for other files | Same. The posted comment shows the link, and access still depends on the link target's permissions |
+| File storage | Comment attachments managed by the Forge instance, with no Git commit. The instance may restrict file types and size | Images upload through the official GitHub attachment service and inherit the repository's access rules. Comments reference user-attachments links, with no repository files or branches |
 
-**发送顺序。** Forgejo / Gitea 先在编辑器暂存待传文件，选错可移除。点击发表或保存后，先创建或更新评论，再按顺序上传到该评论的附件接口。最后将图片引用或下载链接追加到评论正文。只发附件时，以文件名作为初始正文。「评论并关闭」在附件处理完成后才改变 Issue 或 PR 状态。
+**Send order.** Forgejo and Gitea stage files in the editor first, so a wrong file can be removed. After Post or Save, the plugin creates or updates the comment, then uploads the files to that comment's attachment endpoint in order. Finally it appends image references or download links to the comment body. When only attachments are sent, the file names become the initial body. Comment and close changes the issue or PR state only after attachments finish.
 
-**部分失败。** 当前页面记住已确认上传的附件 ID，可点「继续未完成操作」接着处理，不另建评论。如果网络中断导致结果未知，应先核对远端。刷新或离开页面后，这份续传进度可能丢失。
+**Partial failure.** The current page remembers confirmed attachment IDs and offers Continue unfinished work, which resumes without creating a second comment. If the network drops and the result is unknown, check the remote first. Refreshing or leaving the page may lose this resume state.
 
-**公开仓库。** 评论附件和链接应按公开内容处理。GitHub 的图片上传使用与官方 CLI 相同的附件端点，已有链接也可直接粘贴。此前测试使用的 GitHub 附件分支只保留历史图片读取能力。
+**Public repositories.** Treat comment attachments and links as public content. GitHub image uploads use the same attachment endpoint as the official CLI, and existing links can be pasted directly. The GitHub attachment branch used in earlier tests only keeps the ability to read old images.
 
-## Issue 和 PR 的讨论页面
+## Issue and PR discussion pages
 
-视觉参照 Forgejo 默认浅色页面。每条评论保留头像、作者、时间、菜单和独立卡片；系统活动使用连续竖线与图标，引用事件带可打开的来源编号和标题。条目上方提供「在 Forgejo/GitHub 打开」，目标是当前条目自身的永久网页地址。
+The visual reference is the default light Forgejo page. Each comment keeps its avatar, author, time, menu, and card. System activity uses a continuous vertical line and icons. Reference events show an openable source number and title. Above the item, Open in Forgejo or GitHub points at the item's own permanent web address.
 
-### 评论卡片与时间线
+### Comment cards and the timeline
 
-以用户提供的 Forgejo 截图及 v17 默认浅色主题为视觉参照。外层工作区保留任务列表；讨论区使用白色背景、细灰分隔线、浅灰评论头和橙色引用链接。引用事件使用 Forgejo 模板指定的 Octicon bookmark 轮廓图标：灰色圆底居中压在线上，右侧第一行放头像、操作者、动作与时间，第二行单独显示来源标题和编号。点击来源进入对应条目。关闭、标签、审查等事件各用自己的图标。
+The visual reference is the supplied Forgejo screenshots and the v17 default light theme. The outer workspace keeps the task list. The discussion uses a white background, thin grey separators, a light grey comment header, and orange reference links. Reference events use the Forgejo template's Octicon bookmark outline. A grey circle sits centered on the line, with the avatar, actor, action, and time on the first row to the right, and the source title and number on the second row. Tapping the source opens the item. Close, label, review, and other events keep their own icons.
 
-评论卡片的外置头像对齐卡头，右侧展示适用的角色、表情和菜单。点编辑后保留卡头，正文原位变成撰写/预览区域；直接在右下角依次显示「取消」「保存修改」，省去额外的编辑标题。取消保留原文，保存只刷新这一条；两种操作都把焦点交还该卡片的菜单。原型支持本地添加或撤回表情回应，正式平台写入按能力另验。[Forgejo 17 浅色主题](https://codeberg.org/forgejo/forgejo/src/tag/v17.0.1/web_src/css/themes/theme-forgejo-light.css)
+A comment card's outside avatar aligns with the card header. The right side shows any role, reactions, and the menu. Edit keeps the header and turns the body into the Write/Preview editor in place. Cancel and Save changes sit directly in the bottom right, with no extra edit title. Cancel keeps the original text and Save refreshes only this comment. Both return focus to the card menu. The prototype supports local reaction add and remove. Writes on real platforms are verified per capability. [Forgejo 17 light theme](https://codeberg.org/forgejo/forgejo/src/tag/v17.0.1/web_src/css/themes/theme-forgejo-light.css)
 
-### 手机和 iPad
+### Phone and iPad
 
-| 面板可用宽度 | 阅读和操作 |
+| Usable panel width | Reading and actions |
 | --- | --- |
-| 小于 700 px | 单栏列表 → 详情。返回、仓库切换、刷新与原网页入口共用一行，随详情向上滚出；回列表保留位置。详情标题以编号开头；右侧悬浮图标在滚动时展开返回、回顶和到底操作，停下后收起；也可以点图标手动展开。回复框输入期间隐藏。跳到底部会读取剩余的讨论页。手机宽度（≤510 px）将卡片头像收入标题栏，去掉气泡尖角；引用仍分两行。 |
-| 700–959 px | 紧凑双栏，适用于 iPad 竖屏或较宽分屏。阅读 PR 文件时可收起任务列表，将整块面板留给 diff。 |
-| 960 px 及以上 | 常规双栏。列表、详情独立滚动，外置头像、评论卡片和时间线保持同一组对齐线。 |
+| Under 700 px | Single-column list → details. Back, repository switch, refresh, and open original page share one row that scrolls up with the details. Returning to the list keeps its position. The detail title starts with the number. A floating icon on the right expands into Back, Top, and Bottom while scrolling and collapses when scrolling stops. Tapping it also expands it. It hides while the reply box has focus. Jump to bottom reads the remaining discussion pages. At phone width (≤510 px) the card avatar moves into the title bar and the bubble tail disappears. Quotes still use two rows. |
+| 700–959 px | Compact two-column layout for iPad portrait or a wider split view. While reading PR files, the task list can collapse so the diff gets the whole panel. |
+| 960 px and up | Regular two-column layout. The list and details scroll independently, and outside avatars, comment cards, and the timeline keep one alignment grid. |
 
-旋转 iPad 或拖动分屏时沿用同一条目和草稿。评论操作菜单锚定卡头的省略号，空间不足时向上展开，点空白处关闭。撰写与预览用文字页签，格式图标单行横向滑动；表格、代码和 diff 在局部滚动。可触控设备扩大评论菜单、格式按钮、审查行加号及提交动作的热区。用外接键盘切换预览后恢复光标选区。引用回复会切回撰写、滚到回复框，并把光标放在引文末尾。iOS 键盘展开或候选栏改变高度时，详情按键盘与面板的实际重叠留出空间；系统中文输入法候选、iPad 浮动键盘和系统图片粘贴列入原生客户端实机验收。
+Rotating an iPad or resizing a split view keeps the same item and draft. The comment menu anchors to the card's ellipsis and opens upward when space is tight. Tapping outside closes it. Write and Preview use text tabs, and the format icons scroll horizontally in one row. Tables, code, and diffs scroll locally. Touch devices get larger hit areas for the comment menu, format buttons, review line plus, and submit actions. With an external keyboard, switching back from Preview restores the caret selection. Quote reply switches back to Write, scrolls to the reply box, and puts the caret after the quote. When the iOS keyboard or candidate bar changes height, details reserve space for the actual overlap between the keyboard and the panel. System input method candidates, the iPad floating keyboard, and system image pasting belong to native device testing.
 
-[手机时间线预览](./phone-timeline.png) · [iPad 竖屏预览](./ipad-timeline.png)
+[Phone timeline preview](./phone-timeline.png) · [iPad portrait preview](./ipad-timeline.png)
 
-### 回复框右下角
+### Bottom right of the reply box
 
-| 条目状态 | 空草稿 | 有正文或待传附件 |
+| Item state | Empty draft | Body text or pending attachments |
 | --- | --- | --- |
-| 开放 Issue / PR | 关闭议题 / 关闭 PR；发表评论禁用 | 评论并关闭、发表评论 |
-| 已关闭、允许重开 | 重新打开；发表评论禁用 | 评论并重新打开、发表评论 |
-| 已合并 PR | 仅显示账号仍可执行的讨论操作 | 可评论时发表评论 |
-| 正在原地编辑 | 原评论卡片内显示保存修改与取消编辑 | 保存只更新原评论 |
+| Open issue / PR | Close issue / Close PR, Post comment disabled | Comment and close, Post comment |
+| Closed, reopening allowed | Reopen, Post comment disabled | Comment and reopen, Post comment |
+| Merged PR | Only discussion actions this account can still perform | Post comment when commenting is allowed |
+| Editing in place | The original comment card shows Save changes and Cancel | Save updates only the original comment |
 
-用户可以只发评论而保持条目状态。锁定、归档、合并或无权限时分别依据远端给出的可用动作；单次状态与组合动作共享同一处权限判断。含附件的组合动作先完成发言和附件处理，再改变条目状态。
+The user can post a comment without changing the item state. Locked, archived, merged, and missing-permission states follow the actions the remote reports. A single state action and a combined action share one permission check. A combined action with attachments posts the comment and finishes attachments before changing the item state.
 
-### 时间线和页面对照
+### Timeline and page correspondence
 
-- 时间线按发生顺序混排正文评论和活动，展示操作者、动作、对象、相对时间；悬停时间可看绝对时间。覆盖开启、添加/移除标签、指派、修改里程碑、关闭/重开、其他 Issue/PR 的反向引用，以及 PR 的推送、审查请求、审查结果和合并。条目引用显示来源和方向。正文中的 @ 保留为提及；远端有独立记录时才额外显示提及事件。
-- 当前原型在 Issue #128 演示 bug 标签、关闭、重新打开和 PR #131 的反向引用，PR #131 演示分支、推送、请求审查和关联议题。关闭、重开、指定里程碑、创建引用 Issue 或提交审查都会影响本地时间线。Forgejo 的置顶/取消置顶属于单独的事件类型，与指向其他任务的引用图标区分。
-- 核对原页后，补入了详情里的标签、负责人、PR 来源与目标分支。后续优先补齐可写标签与负责人、审查人。订阅、反应、依赖关系、截止日和置顶可按平台能力逐步添加；发布和管理类动作单独评审。
-- 外链演示分两种：虚构的 atlas-sync 使用本地只读网页快照；仓库选择器中的 Forgejo 和 GitHub 公开样例使用真实条目的网页 URL，其中 Forgejo 样例取自[官方 17.0 发布说明](https://forgejo.org/2026-10-release-v17-0/)。正式连接直接采用 forge 返回的 html_url 或 web_url。
+- The timeline mixes comments and activity in occurrence order, showing actor, action, target, and relative time. Hovering the time shows the absolute time. It covers opening, labels, assignment, milestones, close and reopen, references from other issues or PRs, and PR pushes, review requests, results, and merges. Item references show the source and direction. @ mentions in the body stay as mentions. A separate mention event appears only when the remote records one.
+- The prototype demonstrates bug labels, close, and reopen on issue #128, and a reverse reference on PR #131. PR #131 also shows branches, pushes, review requests, and linked issues. Closing, reopening, setting a milestone, creating a reference issue, or submitting a review updates the local timeline. Forgejo pinning and unpinning are separate event types with icons distinct from references to other tasks.
+- After checking the original page, the details were extended with labels, assignees, and PR source and target branches. Next priorities are writable labels and assignees, and reviewers. Subscriptions, reactions, dependencies, due dates, and pinning can follow per platform capability. Publishing and moderation actions get their own review.
+- External links work in two ways. The fictional atlas-sync uses a local read-only web snapshot. The public Forgejo and GitHub samples in the repository picker use real item URLs, with the Forgejo sample taken from the [official 17.0 release notes](https://forgejo.org/2026-10-release-v17-0/). Real connections use the html_url or web_url the forge returns.
 
-[Forgejo 17 讨论表单](https://codeberg.org/forgejo/forgejo/src/tag/v17.0.1/templates/repo/issue/view_content.tmpl) · [时间线模板](https://codeberg.org/forgejo/forgejo/src/tag/v17.0.1/templates/repo/issue/view_content/comments.tmpl) · [侧栏视图](https://codeberg.org/forgejo/forgejo/src/tag/v17.0.1/templates/repo/issue/view_content/sidebar) · [Forgejo 引用规则](https://forgejo.org/docs/v17.0/user/collaboration/linked-references/)
+[Forgejo 17 discussion form](https://codeberg.org/forgejo/forgejo/src/tag/v17.0.1/templates/repo/issue/view_content.tmpl) · [Timeline template](https://codeberg.org/forgejo/forgejo/src/tag/v17.0.1/templates/repo/issue/view_content/comments.tmpl) · [Sidebar view](https://codeberg.org/forgejo/forgejo/src/tag/v17.0.1/templates/repo/issue/view_content/sidebar) · [Forgejo reference rules](https://forgejo.org/docs/v17.0/user/collaboration/linked-references/)
 
-## 平台范围
+## Platform scope
 
-| 平台 | 设计承诺 |
+| Platform | Design commitment |
 | --- | --- |
-| Forgejo | 以已核对的 17.0.1 为首个验收目标。Issues、PR、引用回复、diff、审查与里程碑进入首版；Projects 等待可靠看板接口。已有代码线程中的定向回复单独探测。 |
-| Gitea | 同等首发优先级。复用相容的 REST 操作，用实际目标版本独立验证评论、行号、审查事件、关闭与里程碑。确认前不宣称两者完全等价。 |
-| GitHub | GitHub.com 已支持 Issue、PR、评论、审查、合并和里程碑。图片支持官方附件上传，普通附件支持已有链接；独立 Discussions 与 Projects 尚未接入。 |
-| GitLab | 保留接入位置，使用 MR 名称，支持多级群组路径。后续按目标实例验证审查和规划功能。 |
+| Forgejo | The verified 17.0.1 is the first acceptance target. Issues, PRs, quote replies, diffs, reviews, and milestones are in the first release. Projects waits for a reliable board API. Targeted replies inside an existing code thread are probed separately. |
+| Gitea | Equal first-release priority. Reuse compatible REST actions and verify comments, line numbers, review events, close, and milestones against the actual target version. Do not claim full equivalence before that. |
+| GitHub | GitHub.com supports issues, PRs, comments, reviews, merges, and milestones. Images support official attachment upload, and other attachments support existing links. Standalone Discussions and Projects are not connected yet. |
+| GitLab | Keep a place for it, use the MR name, and support nested group paths. Verify reviews and planning against the target instance later. |
 
-Projects 表示平台原生项目看板。展示列、移动卡片和同步回远端各自需要平台支持；首版不建立影子看板。Discussions 表示独立主题，普通条目的讨论始终随详情显示。启动 agent、跨仓库总览留待后续产品评审。
+Projects means the platform's native project board. Showing columns, moving cards, and syncing back each need platform support. The first release does not build a shadow board. Discussions means standalone topics. Discussion of an ordinary item always follows its details. Starting agents and a cross-repository overview wait for a later product review.
 
-## 本轮评审
+## This review round
 
-[交互演示](./interaction.html) 使用内置示例数据。可依次试用评论引用、@、关闭条目、审查代码和按里程碑查看工作。原型以交互和信息层级为验收对象；实际插件的连接鉴权、网络行为及写入一致性按[架构设计](./architecture.md)评审。
+The [interaction demo](./interaction.html) uses built-in sample data. Try comment quoting, @, closing an item, reviewing code, and browsing by milestone in that order. The prototype is the acceptance target for interaction and information hierarchy. Real plugin connection auth, network behavior, and write consistency are reviewed against the [architecture design](./architecture.md).
 
-参考：[Forgejo 17 仓库权限](https://forgejo.org/docs/v17.0/user/collaboration/repo-permissions/) · [实例接口定义](https://forgejo.org/docs/v17.0/user/api/usage/) · [上游 Paseo 插件](https://github.com/alysnnix/paseo-github-integration/tree/aa435be4c0f542a0b0b9b7cc43a40e2e45f499bc)
+References: [Forgejo 17 repository permissions](https://forgejo.org/docs/v17.0/user/collaboration/repo-permissions/) · [Instance API usage](https://forgejo.org/docs/v17.0/user/api/usage/) · [Upstream Paseo plugin](https://github.com/alysnnix/paseo-github-integration/tree/aa435be4c0f542a0b0b9b7cc43a40e2e45f499bc)
 
-时间线中的本仓库 Issue、PR 和 PR 文件页支持在面板内跳转。「返回上一页」回到来源讨论和阅读位置。「打开原网页」、跨仓库链接及需要评论锚点或查询参数的链接保留浏览器行为。
+Issues, PRs, and PR files in this repository open inside the panel. Back to previous page returns to the source discussion at the same reading position. Open original page, cross-repository links, and links that need a comment anchor or query parameter stay in the browser.
 
+## PR conversation, commits, and merging
 
-## PR 对话、提交与合并
-
-- 对话时间线按推送事件列出该次推送的提交标题、作者和短 SHA。点击一行在面板内查看该提交相对父提交的文件差异。一次先取五条，更长的推送支持继续展开。
-- 提交页按远端顺序分页显示整个 PR 的提交。点击提交可浏览单次提交的文件变更、折叠文件、查看行内高亮及展开该版本的上下文。返回恢复来源页；点击 PR 的「文件变更」可切回整个 PR 的累计差异。
-- 完整对话的评论框上方展示当前 head 的检查结果和可用合并方式。点击合并后可核对目标分支、方式和短 SHA，确认后才执行。服务端以该 SHA 提交合并请求，由 Forgejo/Gitea 执行分支保护与审查规则。
-- 合并确认框显示源仓库与分支名，可勾选「合并后删除源分支」。默认保留分支。确认前检查源分支的保护状态，执行时再次核对 head，删除由 Forge 的合并请求执行。若合并接口报错而 PR 已合并，提示核对源分支状态。
-- 不能自动合并时提供刷新和 PR 原页入口。明确的内容冲突与 head 已更新分别提示。插件提供本地冲突处理说明，逐文件冲突编辑仍需在外部完成。
+- The conversation timeline lists each push's commits with subject, author, and short SHA. Tap a row to view that commit's file changes against its parent inside the panel. It loads five at a time and expands longer pushes.
+- The commits page paginates the whole PR in remote order. Opening a commit browses that commit's files, collapses files, shows inline highlights, and expands context at that revision. Back restores the source page. File changes on the PR switches back to the cumulative PR diff.
+- Above the reply box on the full conversation, the plugin shows checks for the current head and the available merge methods. Merging asks for confirmation of the target branch, method, and short SHA before it runs. The server merges that SHA, and Forgejo or Gitea applies branch protection and review rules.
+- The merge confirmation shows the source repository and branch, with an optional Delete source branch after merging. Branches are kept by default. Before confirmation the plugin checks source branch protection, and at execution it rechecks the head. The Forge merge endpoint deletes the branch. If the merge endpoint errors but the PR is already merged, the plugin asks the user to check the source branch.
+- When automatic merge is unavailable, the plugin offers a refresh and a link to the PR page. A clear content conflict and an updated head are reported separately. The plugin gives local conflict resolution instructions. Editing each file's conflicts still happens outside the panel.

@@ -99,10 +99,10 @@ function ContextGap({
         icon={open ? "ChevronUp" : "ChevronsUpDown"}
         label={
           open
-            ? "收起未修改行"
+            ? "Collapse unchanged lines"
             : gap.length
-              ? "展开 " + gap.length + " 行未修改内容"
-              : "查看后续未修改行"
+              ? "Expand " + gap.length + " unchanged lines"
+              : "View the next unchanged lines"
         }
         onPress={() => {
           if (open) display.openGaps.delete(gap.line);
@@ -112,12 +112,12 @@ function ContextGap({
       />
       {open && (
         <>
-          {q.isLoading && <Txt muted>读取上下文…</Txt>}
+          {q.isLoading && <Txt muted>Reading context…</Txt>}
           {q.error && (
             <>
               <Txt>{String(q.error)}</Txt>
               <Action
-                label="重试"
+                label="Retry"
                 onPress={() =>
                   void (q.isFetchNextPageError
                     ? q.fetchNextPage()
@@ -158,10 +158,10 @@ function ContextGap({
                 </Text>
               </View>
             ))}
-          {q.data?.pages[0].lines.length === 0 && <Txt muted>已到文件末尾</Txt>}
+          {q.data?.pages[0].lines.length === 0 && <Txt muted>End of file</Txt>}
           {q.hasNextPage && (
             <Action
-              label="继续展开未修改行"
+              label="Expand more unchanged lines"
               disabled={q.isFetching}
               onPress={() => void q.fetchNextPage()}
             />
@@ -278,7 +278,8 @@ function Patch({
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={
-                  "评论" + (v.line ? "新行 " + v.line : "旧行 " + v.old)
+                  "Comment on " +
+                  (v.line ? "new line " + v.line : "old line " + v.old)
                 }
                 onPress={() => comment(v.line ? 0 : v.old, v.line)}
                 style={({ pressed }) => ({
@@ -344,7 +345,7 @@ function Patch({
       )}
       {count < lines.length && (
         <Action
-          label={"继续显示差异 · 剩余 " + (lines.length - count) + " 行"}
+          label={"Show more diff · " + (lines.length - count) + " lines left"}
           onPress={() => {
             display.limit = count + 160;
             show(display.limit);
@@ -411,15 +412,21 @@ function FileDiff({
           height.current = e.nativeEvent.layout.height;
       }}
     >
-      {diff.isLoading && <Txt muted>读取差异…</Txt>}
+      {diff.isLoading && <Txt muted>Reading diff…</Txt>}
       {diff.error && (
         <>
           <Txt>{String(diff.error)}</Txt>
-          <Action label="重试读取差异" onPress={() => void diff.refetch()} />
+          <Action
+            label="Retry reading diff"
+            onPress={() => void diff.refetch()}
+          />
         </>
       )}
       {diff.data?.truncated && (
-        <Txt muted>差异已截断或无法定位文本行，可在原网页查看。</Txt>
+        <Txt muted>
+          The diff was truncated or text lines could not be located. Open the
+          original page to see it.
+        </Txt>
       )}
       {diff.data && (
         <Patch
@@ -498,7 +505,7 @@ function FileBlock({
           <Text style={{ color: c.statusDanger }}>−{file.deleted}</Text>
           {file.previous && file.previous !== file.path ? (
             <Txt muted size={12}>
-              原路径 {file.previous}
+              Original path {file.previous}
             </Txt>
           ) : null}
         </Row>
@@ -654,13 +661,18 @@ export function Review({
     >
       <Row>
         <Txt muted size={12}>
-          {commit ? "单次提交" : "提交"} {(commit ?? item.head).slice(0, 10)}
+          {commit ? "Single commit" : "Commit"}{" "}
+          {(commit ?? item.head).slice(0, 10)}
         </Txt>
-        <Action label="自动换行" active={wrap} onPress={() => setWrap(!wrap)} />
+        <Action
+          label="Wrap lines"
+          active={wrap}
+          onPress={() => setWrap(!wrap)}
+        />
       </Row>
       {canWrite && (
         <Txt muted size={11}>
-          旧行 / 新行 · 点差异行号添加行评
+          Old / new line · tap a diff line number to add a line note
         </Txt>
       )}
       <View
@@ -707,12 +719,12 @@ export function Review({
           />
         ))}
       </View>
-      {files.isFetching && <Txt muted>读取文件…</Txt>}
+      {files.isFetching && <Txt muted>Reading files…</Txt>}
       {files.error && (
         <>
           <Txt>{String(files.error)}</Txt>
           <Action
-            label="重试读取文件"
+            label="Retry reading files"
             onPress={() =>
               void (files.isFetchNextPageError
                 ? files.fetchNextPage()
@@ -721,31 +733,38 @@ export function Review({
           />
         </>
       )}
-      {!all.length && files.data && <Txt muted>没有变更文件</Txt>}
+      {!all.length && files.data && <Txt muted>No changed files</Txt>}
       {!commit && (
         <>
-          {stale && <Txt>PR 已更新。请核对原草稿并按新差异重新定位。</Txt>}
+          {stale && (
+            <Txt>
+              The PR changed. Re-check the draft and relocate it against the new
+              diff.
+            </Txt>
+          )}
           {draft.notes.map((n, i) => (
             <View key={i}>
               <Txt muted>
-                {n.path} · {n.line ? "新行 " + n.line : "旧行 " + n.old}
+                {n.path} · {n.line ? "new line " + n.line : "old line " + n.old}
               </Txt>
               <ForgeMarkdown>{n.body}</ForgeMarkdown>
               {stale && n.revision !== item.head && (
                 <Button
                   label={
-                    relocate === i ? "请选择目标文件和行" : "重新定位此行评"
+                    relocate === i
+                      ? "Pick the target file and line"
+                      : "Relocate this line note"
                   }
                   onPress={() => setRelocate(i)}
                 />
               )}
               <Row>
                 <Button
-                  label="编辑"
+                  label="Edit"
                   onPress={() => setEdit({ index: i, note: n })}
                 />
                 <Button
-                  label="移除"
+                  label="Remove"
                   onPress={() =>
                     save({
                       ...draft,
@@ -758,17 +777,17 @@ export function Review({
           ))}
           {stale && draft.notes.every((n) => n.revision === item.head) && (
             <Button
-              label="使用最新提交"
+              label="Use the latest commit"
               onPress={() => save({ ...draft, head: item.head })}
             />
           )}
           <Button
-            label={"提交审查 · " + draft.notes.length + " 条行评"}
+            label={"Submit review · " + draft.notes.length + " line notes"}
             disabled={!canWrite || stale || busy}
             onPress={() => formSet(true)}
           />
           <Modal
-            title="行评草稿"
+            title="Line note draft"
             open={!!edit}
             onOpenChange={(v) => {
               if (!v) setEdit(null);
@@ -789,7 +808,7 @@ export function Review({
                       }
                     />
                     <Button
-                      label="保存草稿"
+                      label="Save draft"
                       disabled={!edit.note.body.trim()}
                       onPress={() => {
                         const notes = draft.notes.slice();
@@ -811,7 +830,7 @@ export function Review({
               </Palette.Provider>
             </Modal.Content>
           </Modal>
-          <Modal title="提交审查" open={form} onOpenChange={formSet}>
+          <Modal title="Submit review" open={form} onOpenChange={formSet}>
             <Modal.Content>
               <Palette.Provider value={c}>
                 <Txt>
@@ -827,7 +846,7 @@ export function Review({
                     (v, i) => (
                       <Button
                         key={v}
-                        label={["评论", "批准", "要求修改"][i]}
+                        label={["Comment", "Approve", "Request changes"][i]}
                         disabled={self && v !== "COMMENT"}
                         active={draft.verdict === v}
                         onPress={() =>
@@ -844,13 +863,13 @@ export function Review({
                 <Field
                   multiline
                   value={draft.summary}
-                  placeholder="审查摘要"
+                  placeholder="Review summary"
                   onChangeText={(summary) =>
                     save({ ...draft, head: draft.head || item.head, summary })
                   }
                 />
                 <Button
-                  label="提交到远端"
+                  label="Submit to remote"
                   disabled={
                     busy ||
                     stale ||

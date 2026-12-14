@@ -61,7 +61,7 @@ export async function settings() {
     if ((error as NodeJS.ErrnoException).code === "ENOENT")
       return schema.parse({ connections: [] });
     throw Error(
-      "请在 daemon 主机配置 Forge Desk 的 connections.json，并检查格式。",
+      "Configure connections.json for Forge on the daemon host, and check its format.",
     );
   }
 }
@@ -89,8 +89,10 @@ function queued<T>(operation: () => Promise<T>) {
 async function checkAndSave(draft: ConnectionDraft) {
   const config = await settings();
   const current = config.connections.find((c) => c.id === draft.id);
-  if (draft.create && current) throw Error("连接名称已存在。");
-  if (!draft.create && !current) throw Error("连接已移除，请重新打开设置。");
+  if (draft.create && current)
+    throw Error("That connection name already exists.");
+  if (!draft.create && !current)
+    throw Error("The connection was removed. Reopen settings.");
   const url = draft.url.trim().replace(/\/+$/, "");
   const token = draft.token.trim();
   if (
@@ -98,10 +100,14 @@ async function checkAndSave(draft: ConnectionDraft) {
     !token &&
     (!current || url !== current.url.replace(/\/+$/, ""))
   ) {
-    throw Error("新增连接或更改地址时，请输入该实例的 token。");
+    throw Error(
+      "Enter a token for that instance when adding a connection or changing its URL.",
+    );
   }
   if (current && current.kind !== draft.kind && !token)
-    throw Error("变更已有连接的服务类型时请重新输入 token。");
+    throw Error(
+      "Enter the token again when changing an existing connection's service type.",
+    );
   const parsed = entry.safeParse({
     ...current,
     id: draft.id,
@@ -110,7 +116,9 @@ async function checkAndSave(draft: ConnectionDraft) {
     ...(token ? { token, tokenEnv: undefined } : {}),
   });
   if (!parsed.success)
-    throw Error("请检查连接名称和实例根地址。远程实例需要使用 HTTPS。");
+    throw Error(
+      "Check the connection name and instance root URL. Remote instances must use HTTPS.",
+    );
   const connection = parsed.data;
   const login = await connect(connection, "").verifyLogin();
   if (draft.save) {
@@ -127,7 +135,9 @@ export function removeConnection(target: ConnectionSummary) {
     const row = config.connections.find((c) => c.id === target.id);
     if (!row) return {};
     if (row.url !== target.url || row.kind !== target.kind)
-      throw Error("服务器配置已更改，请重新打开设置后确认。");
+      throw Error(
+        "The server configuration changed. Reopen settings to confirm.",
+      );
     config.connections = config.connections.filter((c) => c.id !== target.id);
     for (const [workspace, binding] of Object.entries(config.bindings)) {
       if (binding.connection === target.id) delete config.bindings[workspace];
@@ -232,7 +242,7 @@ function moduleRemote(url: string, parent?: string) {
 
 export async function searchRepositories(id: string, q: string, page: number) {
   const c = (await settings()).connections.find((x) => x.id === id);
-  if (!c) throw Error("找不到服务器连接。");
+  if (!c) throw Error("Could not find the server connection.");
   return connect(c, "").searchRepositories(q, page);
 }
 
@@ -313,5 +323,7 @@ export async function resolveTarget(
       (await workspaceRemotes(cwd)).some((r) => matches(r.url, c, repo)))
   )
     return c;
-  throw Error("仓库不在当前工作区的 Git remote 或连接清单中。");
+  throw Error(
+    "The repository is not in the workspace's Git remotes or the connection list.",
+  );
 }

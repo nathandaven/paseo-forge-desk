@@ -63,7 +63,7 @@ test("outdated review head prevents writing to the remote", async (t) => {
       summary: "review",
       notes: [],
     }),
-    /新提交/,
+    /new commits/i,
   );
   assert.deepEqual(methods, ["GET"]);
 });
@@ -298,11 +298,11 @@ test("a deep comment link reads one comment and verifies its parent", async (t) 
   assert.deepEqual(calls, [api + "/issues/comments/99"]);
   assert.equal(result.commentId, 99);
   assert.deepEqual(result.attachments, []);
-  await assert.rejects(f.comment(27, 99), /当前条目/);
+  await assert.rejects(f.comment(27, 99), /this item/i);
   row.issue_url = "";
   assert.equal((await f.comment(28, 99)).url, row.html_url);
   row.html_url = web + "/pulls/28#issuecomment-999";
-  await assert.rejects(f.comment(28, 99), /当前条目/);
+  await assert.rejects(f.comment(28, 99), /this item/i);
 });
 
 test("locating a comment seeks a timeline page using creation time and ID, including ties", async (t) => {

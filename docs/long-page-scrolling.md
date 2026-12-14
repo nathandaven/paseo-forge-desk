@@ -1,49 +1,49 @@
-# 长讨论与文件变更的滚动方案
+# Scrolling long discussions and file changes
 
-共用窗口已接入。以现有 PR 文件变更页的阅读手感作为基线。第一批覆盖 Issue 讨论、PR 讨论和 PR 文件变更。其他页面出现同样的长内容时再接入。
+The shared window is in place. The existing PR file changes page sets the reading baseline. The first batch covers issue discussions, PR discussions, and PR file changes. Other pages join when they grow long in the same way.
 
-## 从现有实现出发
+## Starting from the current implementation
 
-| 入口 | 已经有的能力 | 本次要解决的事 |
+| Entry | What already works | What this change solves |
 | --- | --- | --- |
-| Issue / PR 讨论 | 共用 Discussion，普通时间线每页 20 条，长评论有摘要，连续重复活动可手动展开 | 浏览越深，已读评论的 Markdown 和附件组件挂载越多。主楼也可能是一篇很长的 Markdown |
-| 评论链接 | 先读目标评论，向上或向下滑动时才找相邻页。向上插入已有位置补偿 | 让跳转、补页和返回使用同一个阅读位置，避免几个回调先后改动滚动偏移 |
-| PR 文件变更 | 文件按需加载，远处的正文用实测高度占位，文件名可折叠 | 抽出已验证的窗口逻辑，保留文件折叠、上下文和行评行为 |
+| Issue / PR discussion | Shared Discussion, 20 events per timeline page, summaries for long comments, manual expansion for repeated activity | The deeper the reader goes, the more Markdown and attachment components stay mounted for read comments. The first post can also be a very long Markdown body |
+| Comment link | Reads the target comment first, then finds neighbouring pages when scrolling up or down. Compensates positions when prepending | Make jumps, page fills, and back use one reading position instead of several callbacks changing the scroll offset in sequence |
+| PR file changes | Loads files on demand, reserves space with measured heights for distant bodies, collapses files | Extract the proven window logic while keeping file collapse, context, and line notes |
 
-## 一个滚动容器，一个共用窗口
+## One scroll container, one shared window
 
-保留 Panel 的原生 ScrollView。新增一个客户端 hook（暂名 useReadingWindow），从 Review 中提取有序内容块的测量与可见范围计算。Panel 只把滚动位置、可见高度和用户滚动方向交给当前视图；滚动与布局事件合并到一帧处理，只有可见范围变化才更新正文渲染。
+Keep the panel's native ScrollView. Add a client hook (working name useReadingWindow) that extracts ordered content-block measurement and visible-range calculation from Review. The panel passes only the scroll position, visible height, and user scroll direction to the current view. Scroll and layout events coalesce into one frame, and only a visible-range change updates body rendering.
 
-页面用稳定 ID 描述每个阅读块。讨论中的块可以是主楼、评论或活动组摘要，文件变更中的块是一个文件。窗口保存块的位置与实测高度，给当前屏及前后缓冲区挂载正文，其余保留轻量外壳。已有实测值优先，初次估高只用于未测量的块。首版沿用文件页的缓冲距离，在 iPhone 快速滑动测试出现露白时再调大。编辑中的评论、正在定位的目标和用于位置补偿的块临时保留，操作结束即释放。
+The page describes each reading block with a stable ID. In a discussion a block can be the first post, a comment, or a summary of an activity group. In file changes a block is one file. The window stores each block's position and measured height, mounts bodies for the current screen plus a buffer before and after, and leaves a light shell for the rest. A measured value wins, and an initial estimate is used only for unmeasured blocks. The first release keeps the file page's buffer distance and raises it if fast iPhone scrolling shows blank areas. A comment being edited, the current jump target, and blocks used for position compensation stay mounted temporarily and are released when the action ends.
 
-共用范围到这里为止。窗口告诉页面读者接近哪一端，现有查询继续决定读取哪一页、可否重试和何时停止。普通讨论沿用户手势向下分页，评论直达支持双向分页，文件页在折叠导致后续文件进入视口时也能加载。一次布局修正或键盘弹出只更新窗口，不算用户翻页。缓存继续交给 React Query；窗口只保存布局及少量交互状态。
+The shared scope stops there. The window tells the page which edge the reader is near, and existing queries still decide which page to read, whether to retry, and when to stop. An ordinary discussion paginates downward with the gesture. Jumping to a comment supports both directions, and the file page loads when a collapse brings later files into view. A layout correction or the keyboard opening updates only the window and does not count as a user page turn. React Query keeps owning the cache. The window stores layout and a little interaction state.
 
-## 保住正在读的位置
+## Keeping the current reading position
 
-- **向上补页。** 插入之前记录屏内第一条可见内容的稳定 ID，以及它相对屏幕顶部的偏移。插入之后暂时保住这条内容，等布局完成，按同一项的实测偏移差做一次无动画补偿。若宿主已自动保持位置，差值应为零。向下追加只延长页面，加载提示在对应边缘显示，已有正文继续可读。
-- **图片和附件晚到。** 有已知尺寸就提前留位。屏幕上方的块因图片、附件或 Markdown 重排而增高时，复用同一次阅读位置补偿。同帧内多次变高只校正一次。手指仍在拖动时跟随当前阅读位置，避免用过期偏移把人拉回去。
-- **点击引用或返回。** 先复用目标缓存，未命中就沿用单条评论读取。目标挂载并测量后定位、高亮，再恢复普通的按需加载。目标位于手动折叠组时，直达页单独展示该评论，返回后保留原组的折叠选择。历史中记块 ID 和屏内偏移，找不到块时再尝试旧像素位置；缓存已清且无法定位时回到条目标题。导航切换使先前的异步定位失效。
-- **折叠、编辑和键盘。** 用户点折叠时以点击的标题为参照，保留下方新腾出的空间。展开选择、附件开合和草稿跟随稳定 ID，滚离后再回来仍能继续。引用回复或主动编辑期间，键盘避让负责输入框位置，阅读补偿让出控制；旋转屏幕、改变面板宽度或切换 diff 换行后重新测高。
-- **单条内容特别长。** 把已有的长评论摘要用于长主楼，首屏只解析实际显示的文本；点开才解析全文。窗口化主要解决大量块同时挂载的问题。若实测瓶颈集中在已展开的一条巨型正文或单个 diff，再分别按 Markdown 顶层块或 diff hunk 分批渲染，保留表格、公式和代码块的边界。
+- **Prepending pages.** Before inserting, record the stable ID of the first visible item on screen and its offset from the top. After inserting, hold that item temporarily, and once layout finishes, compensate by the measured offset difference of the same item without animation. If the host already preserves the position, the difference is zero. Appending downward only lengthens the page. The loading hint appears at the matching edge, and existing bodies stay readable.
+- **Late images and attachments.** Reserve space when the size is known. When a block above the screen grows because of an image, an attachment, or Markdown reflow, reuse the same reading-position compensation. Correct once per frame even if several blocks grow. While the finger is still dragging, follow the current position so a stale offset does not pull the reader back.
+- **Tapping a reference or going back.** Use the target cache first, and fall back to the single-comment read. Locate and highlight after the target mounts and is measured, then return to ordinary on-demand loading. If the target is inside a manually collapsed group, the direct page shows that comment on its own, and going back keeps the group's collapse choice. History stores the block ID and on-screen offset, tries the old pixel position if the block is missing, and returns to the item title when the cache is gone and nothing can be located. A navigation change cancels any earlier asynchronous locate.
+- **Collapse, editing, and the keyboard.** A collapse uses the tapped header as the reference and keeps the space newly opened below it. Expanded selections, opened attachments, and drafts follow stable IDs and continue after scrolling away and back. During a quote reply or an explicit edit, keyboard avoidance owns the input position and reading compensation stands back. Re-measure after rotating the screen, changing the panel width, or toggling diff wrapping.
+- **One very long item.** Use the existing long-comment summary for a long first post and parse only the visible text until the user expands it. Windowed rendering mainly fixes many blocks mounting at once. If the measured bottleneck is one expanded giant body or one diff, render it in batches by top-level Markdown block or diff hunk while keeping table, math, and code boundaries.
 
-## 实施与验收
+## Implementation and acceptance
 
-1. 先从文件页提取窗口。用同一份长 PR 对比提取前后，检查折叠、行评位置、上下文展开、翻到下一页和回滚。文件页手感回退就先修窗口。
-2. 接入共用的讨论组件，一次覆盖 Issue 和 PR。先迁移普通阅读，再接评论直达、向上补页与返回。保留当前单评论 RPC、相邻页定位和请求去重。首版沿用现有依赖、分页接口与缓存期限。
-3. 用固定样本在窄侧栏、桌面和 iPhone 13 原生端验收。下表为验收目标，已完成的检查见文末。
+1. Extract the window from the file page first. Compare the same long PR before and after, checking collapse, line-note positions, context expansion, next page, and scroll back. If the file page feels worse, fix the window first.
+2. Add the shared discussion component for issues and PRs in one step. Move ordinary reading first, then comment jumps, prepend, and back. Keep the current single-comment RPC, neighbouring-page location, and request deduplication. The first release keeps the existing dependencies, pagination APIs, and cache lifetimes.
+3. Accept on fixed samples in a narrow sidebar, on desktop, and on an iPhone 13 native client. The table below is the acceptance target. Completed checks appear at the end.
 
-| 场景 | 通过条件 |
+| Scenario | Pass condition |
 | --- | --- |
-| 300 条混合长短评论、50 个文件，连续滚动再回滚 | 记录挂载中的 Markdown / diff 数量及请求页码。重组件数量随可见区及临时保留项变化；翻过更多页后不持续累积，远端页不提前拉完 |
-| 停在深层评论，向上补页、向下追加、上方图片延迟出现 | 对比同一条可见文字在屏内的位置。静止时补页、上方块变高的目标误差 ≤ 2 个逻辑像素；录屏检查中间帧，不能先跳走再弹回。快速滑动时无整屏空白 |
-| 冷缓存点深层评论、打开另一项、返回 | 首个可读正文为目标评论；直接定位时请求数不随此前页数线性增长，返回后能接着读同一段。连续点两个链接时以最后一次为准 |
-| 编辑、折叠、旋转、弱网 | 草稿、焦点和手动折叠选择保留；分页失败只在出错一端显示重试，原文和阅读位置保留 |
+| 300 mixed-length comments and 50 files, scrolling down and back up | Record mounted Markdown and diff counts and requested page numbers. Heavy components follow the visible area and temporary holds, do not keep accumulating after more pages, and remote pages are not all fetched early |
+| Stop deep in a discussion, prepend, append, and let an image above load late | Compare the on-screen position of the same visible text. When still, the target error for a prepend or a growing block above is at most 2 logical pixels. Check intermediate frames in a screen recording: it must not jump away and snap back. Fast scrolling shows no full-screen blank |
+| Cold cache, tap a deep comment, open another item, go back | The first readable body is the target comment. A direct jump does not grow requests linearly with earlier pages, and back continues from the same passage. The last of two quick link taps wins |
+| Editing, collapse, rotation, weak network | Draft, focus, and manual collapse choices survive. A page failure shows a retry only at the failing edge, and the text and reading position stay |
 
-首版仍保留已读块的轻量外壳及活跃查询中的原始数据。「跳到底」也沿用当前可取消的逐页读取。若实机内存仍随浏览深度明显增长，再根据测量区分外壳数量、活跃分页数据和单块正文的开销，针对主因处理。
+The first release keeps light shells for read blocks and the raw data in active queries. Jump to bottom also keeps the current cancellable page-by-page read. If device memory still grows noticeably with browsing depth, measure shell count, active page data, and single-body cost separately and fix the main cause.
 
 
-## 本次验证
+## Verification this round
 
-Issue 与 PR 讨论共用 Discussion。useReadingWindow 同时驱动讨论与文件变更，按稳定 ID 保存布局，使用二分查找计算挂载范围。正在编辑的评论保留挂载；返回历史优先使用内容 ID 和屏内偏移，旧历史仍可使用像素偏移。Web 端使用一个 ResizeObserver 批量测量可见评论，原生端使用 onLayout。
+Issues and PR discussions share Discussion. useReadingWindow drives both discussions and file changes, stores layout by stable ID, and uses binary search for the mount range. A comment being edited stays mounted. History prefers the content ID and on-screen offset, and older history can still use pixel offsets. Web uses one ResizeObserver to measure visible comments in batches, and native uses onLayout.
 
-在 Paseo Web 的 390 × 844 窗口中，用模拟 RPC 加载 300 条混合长度的评论，四次滚动采样的实际评论数为 5、7、8、7。让视口上方的一个完整评论增高 110 个 CSS 像素，连续 15 帧内可见参考文字的最大位移为 0。跨条目阅读后返回，测试链接的屏内纵坐标从 240 回到 240。行内编辑器滚离视口并将面板从 390 调宽至 768 像素后，草稿仍可继续编辑。另测了引用评论双向补页和重复活动手动折叠，以及宽面板连续浏览超过 50 个文件、返回后继续行评。这些是固定样本结果；iPhone 13 原生端的帧率和峰值内存仍待实机测量。单条已展开评论内部发生重排时，以整条评论为测量单位。
+In a 390 × 844 Paseo Web window with simulated RPC, 300 mixed-length comments produced actual comment counts of 5, 7, 8, and 7 across four scroll samples. Growing a full comment above the viewport by 110 CSS pixels moved the visible reference text by at most 0 over 15 consecutive frames. After reading another item and going back, the test link returned from y 240 to y 240. After the inline editor scrolled out of view and the panel widened from 390 to 768 px, the draft could still be edited. We also tested two-way page fills around a quoted comment, manual expansion of repeated activity, and browsing more than 50 files in a wide panel before going back to a line note. These are fixed-sample results. Frame rate and peak memory on an iPhone 13 native client still need real-device measurement. When one expanded comment reflows internally, the whole comment is the measurement unit.

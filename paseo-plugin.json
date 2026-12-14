@@ -1,7 +1,7 @@
 {
   "id": "forge-desk",
-  "name": "Forge Desk",
-  "description": "Issues, pull requests, reviews and milestones in a workspace tab or the Explorer.",
+  "name": "Forge",
+  "description": "Issues, pull requests, reviews and milestones for Forgejo, Gitea and GitHub in a workspace tab or the Explorer.",
   "icon": "assets/icon.png",
   "media": [
     "assets/desktop-sidebar.webp",

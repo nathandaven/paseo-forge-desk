@@ -35,22 +35,22 @@ type Who = {
   url: string;
 };
 const labels: Record<string, [string, string]> = {
-  close: ["CircleCheck", "关闭了此条目"],
-  reopen: ["RotateCcw", "重新打开了此条目"],
-  label: ["Tag", "更新了标签"],
-  milestone: ["Milestone", "更新了里程碑"],
-  assignees: ["User", "更新了负责人"],
-  issue_ref: ["Bookmark", "引用了此条目"],
-  pull_ref: ["Bookmark", "引用了此条目"],
-  comment_ref: ["Bookmark", "引用了此评论"],
-  commit_ref: ["GitCommit", "从提交引用了此条目"],
-  review: ["GitPullRequest", "提交了审查"],
-  pull_push: ["GitCommit", "推送了提交"],
-  change_title: ["Pencil", "修改了标题"],
-  review_request: ["User", "请求审查"],
-  merge_pull: ["GitMerge", "合并了 PR"],
-  pull_scheduled_merge: ["Clock", "安排了检测成功后自动合并"],
-  pull_cancel_scheduled_merge: ["X", "取消了自动合并"],
+  close: ["CircleCheck", "Closed this item"],
+  reopen: ["RotateCcw", "Reopened this item"],
+  label: ["Tag", "Updated labels"],
+  milestone: ["Milestone", "Updated the milestone"],
+  assignees: ["User", "Updated assignees"],
+  issue_ref: ["Bookmark", "Referenced this item"],
+  pull_ref: ["Bookmark", "Referenced this item"],
+  comment_ref: ["Bookmark", "Referenced this comment"],
+  commit_ref: ["GitCommit", "Referenced this item from a commit"],
+  review: ["GitPullRequest", "Submitted a review"],
+  pull_push: ["GitCommit", "Pushed commits"],
+  change_title: ["Pencil", "Changed the title"],
+  review_request: ["User", "Requested a review"],
+  merge_pull: ["GitMerge", "Merged the PR"],
+  pull_scheduled_merge: ["Clock", "Scheduled auto-merge when checks pass"],
+  pull_cancel_scheduled_merge: ["X", "Cancelled auto-merge"],
 };
 export function Discussion({
   mergeBox,
@@ -199,7 +199,9 @@ export function Discussion({
           last === result.data?.pages.at(-1)?.at(-1)?.id &&
           result.hasNextPage
         )
-          throw Error("时间线分页没有前进，请刷新后重试。");
+          throw Error(
+            "Timeline pagination stopped moving. Refresh and try again.",
+          );
       }
       if (result.error) throw result.error;
     },
@@ -392,7 +394,7 @@ export function Discussion({
       tail = pages.at(-1)?.at(-1)?.id;
     if (!q.hasNextPage || (tail && tail === pages.at(-2)?.at(-1)?.id)) {
       handled.current = anchor;
-      toast.error("未在此讨论中找到指定评论。");
+      toast.error("Could not find that comment in this discussion.");
       return;
     }
     void q.fetchNextPage({ cancelRefetch: false });
@@ -468,7 +470,8 @@ export function Discussion({
       });
       if (result.id) uploaded.push(result.id);
       else if (result.url) urls.push(result.url);
-      else throw Error("附件服务没有返回附件信息。");
+      else
+        throw Error("The attachment service returned no attachment details.");
       rest = rest.slice(1);
       checkpoint();
     }
@@ -509,7 +512,7 @@ export function Discussion({
   async function copied(s: string) {
     try {
       await copyText(s);
-      toast.show("已复制");
+      toast.show("Copied");
     } catch (e) {
       toast.error(String(e));
     }
@@ -547,9 +550,9 @@ export function Discussion({
             <Txt bold>{e.author}</Txt>
             <Txt muted>
               {e.push?.force
-                ? "强制推送"
+                ? "Force pushed"
                 : e.push?.ids.length
-                  ? "推送了 " + e.push.ids.length + " 个提交"
+                  ? "Pushed " + e.push.ids.length + " commits"
                   : action}{" "}
               · {new Date(e.at).toLocaleString()}
             </Txt>
@@ -559,7 +562,7 @@ export function Discussion({
           )}
           {e.type === "pull_push" && !e.push?.ids.length && (
             <Action
-              label="查看 PR 提交"
+              label="View PR commits"
               onPress={() => open(item.url + "/commits")}
             />
           )}
@@ -576,7 +579,7 @@ export function Discussion({
           {e.type === "commit_ref" && e.targetUrl ? (
             <Text
               accessibilityRole="link"
-              accessibilityLabel={"查看提交 " + e.target}
+              accessibilityLabel={"View commit " + e.target}
               onPress={() => open(e.targetUrl)}
               style={{
                 color: c.accent,
@@ -589,7 +592,7 @@ export function Discussion({
             </Text>
           ) : e.targetUrl ? (
             <Button
-              label={e.target || "查看引用来源"}
+              label={e.target || "View source reference"}
               onPress={() => void open(e.targetUrl)}
             />
           ) : (
@@ -640,14 +643,14 @@ export function Discussion({
             <Txt muted>{new Date(e.at).toLocaleString()}</Txt>
           </View>
           <ActionMenu
-            label="评论操作"
+            label="Comment actions"
             icon="Ellipsis"
             options={() => ({
               entries: [
                 ...(canWrite
                   ? [
                       {
-                        label: "引用回复",
+                        label: "Reply with quote",
                         icon: "Quote",
                         run: () => {
                           replyTo(e);
@@ -656,7 +659,7 @@ export function Discussion({
                     ]
                   : []),
                 {
-                  label: "复制链接",
+                  label: "Copy link",
                   icon: "Link",
                   run: () =>
                     void copied(
@@ -664,14 +667,14 @@ export function Discussion({
                     ),
                 },
                 {
-                  label: "复制 Markdown",
+                  label: "Copy Markdown",
                   icon: "Copy",
                   run: () => void copied(e.body),
                 },
                 ...(canWrite
                   ? [
                       {
-                        label: "在新 Issue 中引用",
+                        label: "Reference in a new issue",
                         icon: "CircleDot",
                         run: () => {
                           setMenu(e);
@@ -684,7 +687,7 @@ export function Discussion({
                 ...(canWrite && (who.write || who.login === e.author)
                   ? [
                       {
-                        label: "编辑",
+                        label: "Edit",
                         icon: "Pencil",
                         run: () => {
                           setEdit({
@@ -696,7 +699,7 @@ export function Discussion({
                         },
                       },
                       {
-                        label: "删除",
+                        label: "Delete",
                         icon: "Trash2",
                         danger: true,
                         run: () => {
@@ -815,20 +818,20 @@ export function Discussion({
       }}
       style={{ gap: 10 }}
     >
-      {q.isLoading && <Txt muted>读取时间线…</Txt>}
+      {q.isLoading && <Txt muted>Reading timeline…</Txt>}
       {!focusedId && q.error && <Txt>{String(q.error)}</Txt>}
       {focusedId && (
         <>
-          {single.isLoading && <Txt muted>正在读取引用的评论…</Txt>}
+          {single.isLoading && <Txt muted>Reading the referenced comment…</Txt>}
           {single.error && (
             <>
               <Txt>{String(single.error)}</Txt>
               <Button
-                label="在时间线中查找"
+                label="Find in timeline"
                 onPress={() => showTimeline(focusedId)}
               />
               <Button
-                label="重试读取评论"
+                label="Retry reading comment"
                 onPress={() => void single.refetch()}
               />
             </>
@@ -837,7 +840,7 @@ export function Discussion({
       )}
       {beforeActive && before.error && (
         <Button
-          label="重试加载较早活动"
+          label="Retry loading earlier activity"
           onPress={() =>
             void (before.isFetchNextPageError
               ? before.fetchNextPage()
@@ -876,10 +879,12 @@ export function Discussion({
               <Action
                 icon={open ? "ChevronDown" : "ChevronRight"}
                 label={
-                  (open ? "收起" : "展开") +
+                  (open ? "Collapse" : "Expand") +
                   " " +
                   group.length +
-                  (first.commentId ? " 条重复评论" : " 条时间线活动") +
+                  (first.commentId
+                    ? " duplicate comments"
+                    : " timeline events") +
                   " · " +
                   first.author
                 }
@@ -930,11 +935,11 @@ export function Discussion({
         style={{ height: 1 }}
       />
       {anchor && handled.current !== anchor && q.isFetching && (
-        <Txt muted>正在定位评论…</Txt>
+        <Txt muted>Locating comment…</Txt>
       )}
       {afterActive && after.error && (
         <Button
-          label="重试加载较晚活动"
+          label="Retry loading later activity"
           onPress={() =>
             void (after.isFetchNextPageError
               ? after.fetchNextPage()
@@ -944,29 +949,35 @@ export function Discussion({
       )}
       {!focusedId && q.error && (
         <Button
-          label="重试加载活动"
+          label="Retry loading activity"
           onPress={() =>
             void (q.isFetchNextPageError ? q.fetchNextPage() : q.refetch())
           }
         />
       )}
       {(before.isFetching || after.isFetching || q.isFetchingNextPage) && (
-        <Txt muted>加载活动中…</Txt>
+        <Txt muted>Loading activity…</Txt>
       )}
       {uncertain && (
         <>
-          <Txt>请求结果待核对。请刷新时间线确认远端状态，再决定是否重试。</Txt>
-          <Button label="已核对远端结果" onPress={() => setUncertain(false)} />
+          <Txt>
+            Check the remote before retrying. Refresh the timeline to confirm
+            the server state, then decide.
+          </Txt>
+          <Button
+            label="I checked the remote"
+            onPress={() => setUncertain(false)}
+          />
         </>
       )}
       {receipt && (
         <>
           <Txt>
-            评论已保存，剩余附件 {receipt.remaining.length} 个
-            {receipt.next ? "，待更新状态" : ""}。
+            Comment saved, {receipt.remaining.length} attachments left
+            {receipt.next ? ", state update pending" : ""}.
           </Txt>
           <Button
-            label="继续未完成操作"
+            label="Continue unfinished work"
             disabled={busy || uncertain}
             onPress={() => void run(() => finish(receipt))}
           />
@@ -989,8 +1000,8 @@ export function Discussion({
           onSend={() => submit()}
           onState={canState ? () => confirm("state") : undefined}
           stateLabel={
-            (item.state === "open" ? "关闭" : "重开") +
-            (item.kind === "pull" ? " PR" : "议题")
+            (item.state === "open" ? "Close" : "Reopen") +
+            (item.kind === "pull" ? " PR" : " issue")
           }
         />
       )}
@@ -1000,10 +1011,10 @@ export function Discussion({
       <Modal
         title={
           pending === "delete"
-            ? "删除此评论？"
+            ? "Delete this comment?"
             : pending === "reference"
-              ? "在新 Issue 中引用"
-              : "更新条目状态？"
+              ? "Reference in a new issue"
+              : "Update item state?"
         }
         open={!!pending}
         onOpenChange={(v) => {
@@ -1022,11 +1033,11 @@ export function Discussion({
               <Field
                 value={title}
                 onChangeText={setTitle}
-                placeholder="新 Issue 标题"
+                placeholder="New issue title"
               />
             )}
             <Button
-              label="确认"
+              label="Confirm"
               disabled={busy || (pending === "reference" && !title.trim())}
               onPress={() => {
                 const op = pending,
@@ -1089,11 +1100,11 @@ function CommentBody({
           label={
             description
               ? expanded
-                ? "收起描述"
-                : "展开完整描述"
+                ? "Collapse description"
+                : "Expand full description"
               : expanded
-                ? "收起评论"
-                : "展开完整评论"
+                ? "Collapse comment"
+                : "Expand full comment"
           }
           onPress={toggle}
         />
@@ -1128,7 +1139,10 @@ function Assets({
   if (!files?.length) return null;
   return (
     <View>
-      <Button label={show ? "收起附件" : "查看附件"} onPress={toggle} />
+      <Button
+        label={show ? "Hide attachments" : "View attachments"}
+        onPress={toggle}
+      />
       {show && (
         <>
           {files.map((a) => (
@@ -1170,11 +1184,16 @@ function ReviewNotes({
           </Txt>
           <Txt muted>{r.author}</Txt>
           <ForgeMarkdown>{r.body}</ForgeMarkdown>
-          {reply && <Button label="引用到讨论" onPress={() => reply(r)} />}
+          {reply && (
+            <Button label="Quote in discussion" onPress={() => reply(r)} />
+          )}
         </View>
       ))}
       {q.hasNextPage && (
-        <Button label="更多行评" onPress={() => void q.fetchNextPage()} />
+        <Button
+          label="More line notes"
+          onPress={() => void q.fetchNextPage()}
+        />
       )}
     </View>
   );

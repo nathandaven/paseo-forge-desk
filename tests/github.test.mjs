@@ -22,7 +22,7 @@ test("GitHub credential and repository boundaries", async (t) => {
   });
   await assert.rejects(
     f.change(3, "issue", { op: "delete", cid: 123, updated: "" }),
-    /不属于/,
+    /does not belong/i,
   );
   assert.deepEqual(
     itemLink(
@@ -57,7 +57,7 @@ test("GitHub uses milestone numbers and protects the reviewed revision", async (
       summary: "ok",
       notes: [],
     }),
-    /已更新/,
+    /changed/i,
   );
 });
 
@@ -111,7 +111,7 @@ test("GitHub private image URLs must point to the GitHub raw content host", asyn
   t.mock.method(globalThis, "fetch", async () =>
     Response.json({ download_url: "https://example.org/untrusted" }),
   );
-  await assert.rejects(f.commentImage("abc.png"), /无法读取/);
+  await assert.rejects(f.commentImage("abc.png"), /could not read/i);
 });
 
 test("tab counts use GitHub's complete filtered total, including merged PRs in closed", async (t) => {

@@ -13,9 +13,10 @@ export async function readAttachment(
       cmd.file !== basename(cmd.file) ||
       cmd.file.includes("\\")
     )
-      throw Error("无效的附件名。");
+      throw Error("Invalid attachment name.");
     bytes = new Uint8Array(Buffer.from(cmd.base64, "base64"));
-    if (bytes.length > 2 * 1024 * 1024) throw Error("设备附件超过 2 MiB。");
+    if (bytes.length > 2 * 1024 * 1024)
+      throw Error("The device attachment is over 2 MiB.");
     filename = cmd.file;
   } else {
     if (
@@ -23,7 +24,7 @@ export async function readAttachment(
       isAbsolute(cmd.file) ||
       cmd.file.split(/[\\/]/).some((p) => p.startsWith("."))
     )
-      throw Error("请选择工作区内的普通可见文件。");
+      throw Error("Choose a regular visible file inside the workspace.");
     const root = await realpath(cwd),
       path = await realpath(resolve(root, cmd.file)),
       rel = relative(root, path);
@@ -33,10 +34,10 @@ export async function readAttachment(
       isAbsolute(rel) ||
       rel.split(/[\\/]/).some((p) => p.startsWith("."))
     )
-      throw Error("附件必须在当前工作区内。");
+      throw Error("The attachment must be inside the current workspace.");
     const info = await stat(path);
     if (!info.isFile() || info.size > 10 * 1024 * 1024)
-      throw Error("附件必须是 10 MiB 以内的普通文件。");
+      throw Error("The attachment must be a regular file of 10 MiB or less.");
     bytes = new Uint8Array(await readFile(path));
     filename = basename(path);
   }

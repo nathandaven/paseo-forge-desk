@@ -6,22 +6,22 @@ import * as api from "../shared/contracts";
 import { Action, Field, Row, Txt, cacheKey, useColors, useLink } from "./ui";
 
 const labels: Record<string, string> = {
-  waiting: "等待中",
-  queued: "排队中",
-  pending: "等待中",
-  requested: "已请求",
-  blocked: "已阻塞",
-  running: "运行中",
-  in_progress: "运行中",
-  success: "成功",
-  failure: "失败",
-  cancelled: "已取消",
-  canceled: "已取消",
-  skipped: "已跳过",
-  timed_out: "超时",
-  neutral: "中立",
-  action_required: "需要处理",
-  completed: "已完成",
+  waiting: "Waiting",
+  queued: "Queued",
+  pending: "Pending",
+  requested: "Requested",
+  blocked: "Blocked",
+  running: "Running",
+  in_progress: "In progress",
+  success: "Success",
+  failure: "Failure",
+  cancelled: "Cancelled",
+  canceled: "Cancelled",
+  skipped: "Skipped",
+  timed_out: "Timed out",
+  neutral: "Neutral",
+  action_required: "Action required",
+  completed: "Completed",
 };
 const active = (state: string) =>
   [
@@ -66,9 +66,11 @@ function Pager({
 }) {
   return (
     <Row>
-      {page > 1 && <Action label="上一页" onPress={() => set(page - 1)} />}
+      {page > 1 && (
+        <Action label="Previous page" onPress={() => set(page - 1)} />
+      )}
       {count === size && (
-        <Action label="下一页" onPress={() => set(page + 1)} />
+        <Action label="Next page" onPress={() => set(page + 1)} />
       )}
     </Row>
   );
@@ -118,19 +120,20 @@ export function ActionsPage({
           }}
         />
       )}
-      {q.isPending && <Txt muted>读取工作流运行…</Txt>}
+      {q.isPending && <Txt muted>Reading workflow runs…</Txt>}
       {q.error && (
         <Txt>
-          无法读取 Actions，请检查仓库是否启用 Actions、令牌权限和服务器版本。
-          {String(q.error)}
+          Could not read Actions. Check that the repository has Actions enabled,
+          that the token has the right permissions, and that the server version
+          supports them. {String(q.error)}
         </Txt>
       )}
-      {q.data?.length === 0 && <Txt muted>本页没有工作流运行</Txt>}
+      {q.data?.length === 0 && <Txt muted>No workflow runs on this page</Txt>}
       {q.data?.map((run) => (
         <Pressable
           key={run.id}
           accessibilityRole="button"
-          accessibilityLabel={"运行 #" + run.number + " " + run.title}
+          accessibilityLabel={"Run #" + run.number + " " + run.title}
           onPress={() => select(run.id)}
           style={{
             gap: 4,
@@ -210,8 +213,8 @@ function RunDetail({
   if (!run.data)
     return (
       <View>
-        <Action label="运行列表" icon="ChevronLeft" onPress={back} />
-        <Txt muted>{run.error ? String(run.error) : "读取运行…"}</Txt>
+        <Action label="Run list" icon="ChevronLeft" onPress={back} />
+        <Txt muted>{run.error ? String(run.error) : "Reading run…"}</Txt>
       </View>
     );
   const runUrl = run.data.url;
@@ -224,7 +227,9 @@ function RunDetail({
     try {
       await control({ ...input, operation });
       pollUntil.current = Date.now() + 30000;
-      setNotice(operation === "cancel" ? "已请求取消" : "已请求重新运行");
+      setNotice(
+        operation === "cancel" ? "Cancellation requested" : "Rerun requested",
+      );
       await query.invalidateQueries({ queryKey: key });
     } catch (e) {
       setNotice(String(e));
@@ -236,10 +241,10 @@ function RunDetail({
   return (
     <View style={{ gap: 8 }}>
       <Row>
-        <Action label="运行列表" icon="ChevronLeft" onPress={back} />
+        <Action label="Run list" icon="ChevronLeft" onPress={back} />
         {!!runUrl && (
           <Action
-            label="打开原网页"
+            label="Open original page"
             icon="ExternalLink"
             onPress={() => void open(runUrl)}
           />
@@ -263,15 +268,17 @@ function RunDetail({
             <>
               <Action
                 label={
-                  operation === "cancel" ? "确认取消本次运行" : "确认重新运行"
+                  operation === "cancel"
+                    ? "Confirm cancelling this run"
+                    : "Confirm rerun"
                 }
                 onPress={() => void submit()}
               />
-              <Action label="返回" onPress={() => setConfirm(null)} />
+              <Action label="Back" onPress={() => setConfirm(null)} />
             </>
           ) : (
             <Action
-              label={live ? "取消运行" : "重新运行"}
+              label={live ? "Cancel run" : "Rerun"}
               disabled={busy || !!run.error}
               onPress={() => setConfirm(operation)}
             />
@@ -279,10 +286,10 @@ function RunDetail({
         </Row>
       )}
       {!!notice && <Txt muted>{notice}</Txt>}
-      <Txt bold>任务</Txt>
-      {jobs.isLoading && <Txt muted>读取任务…</Txt>}
+      <Txt bold>Jobs</Txt>
+      {jobs.isLoading && <Txt muted>Reading jobs…</Txt>}
       {jobs.error && <Txt>{String(jobs.error)}</Txt>}
-      {jobs.data?.length === 0 && <Txt muted>本页暂无任务</Txt>}
+      {jobs.data?.length === 0 && <Txt muted>No jobs on this page</Txt>}
       {jobs.data?.map((j) => (
         <View key={j.id}>
           <Row>
@@ -348,17 +355,18 @@ function JobDetail({
       ))}
       <Row>
         <Action
-          label={show ? "收起日志" : "查看日志"}
+          label={show ? "Hide logs" : "View logs"}
           icon="Terminal"
           onPress={() => setShow(!show)}
         />
       </Row>
       {show &&
         (log.isPending ? (
-          <Txt muted>读取日志…</Txt>
+          <Txt muted>Reading logs…</Txt>
         ) : log.error ? (
           <Txt muted>
-            日志暂不可用，部分平台会在任务结束后提供。{String(log.error)}
+            Logs are not available yet. Some platforms only provide them after a
+            job finishes. {String(log.error)}
           </Txt>
         ) : (
           <Text
@@ -371,7 +379,7 @@ function JobDetail({
               fontSize: 12,
             }}
           >
-            {log.data || "暂无日志输出"}
+            {log.data || "No log output yet"}
           </Text>
         ))}
     </View>
@@ -404,7 +412,7 @@ function Dispatch({
         try {
           values = JSON.parse(inputs);
         } catch {
-          throw Error("输入参数需要使用 JSON 对象");
+          throw Error("Inputs must be a JSON object");
         }
         if (
           !values ||
@@ -412,7 +420,7 @@ function Dispatch({
           typeof values !== "object" ||
           Object.values(values).some((v) => typeof v !== "string")
         )
-          throw Error("输入参数需要使用字符串键值对");
+          throw Error("Inputs must be string key-value pairs");
       }
       await dispatch({
         ...target,
@@ -420,7 +428,7 @@ function Dispatch({
         ref: ref.trim(),
         inputs: values,
       });
-      setMessage("触发请求已提交");
+      setMessage("Dispatch request submitted");
       setExpanded(false);
       onSent();
     } catch (e) {
@@ -434,7 +442,7 @@ function Dispatch({
     <View style={{ gap: 5 }}>
       <Row>
         <Action
-          label={expanded ? "收起" : "手动运行工作流"}
+          label={expanded ? "Collapse" : "Run a workflow manually"}
           icon="Play"
           onPress={() => setExpanded(!expanded)}
         />
@@ -442,25 +450,25 @@ function Dispatch({
       {expanded && (
         <>
           <Field
-            accessibilityLabel="工作流文件名"
-            placeholder="工作流文件名，如 ci.yml"
+            accessibilityLabel="Workflow file name"
+            placeholder="Workflow file name, for example ci.yml"
             value={workflow}
             onChangeText={setWorkflow}
           />
           <Field
-            accessibilityLabel="分支或标签"
-            placeholder="分支或标签"
+            accessibilityLabel="Branch or tag"
+            placeholder="Branch or tag"
             value={ref}
             onChangeText={setRef}
           />
           <Field
-            accessibilityLabel="工作流输入参数"
-            placeholder={'输入参数（可选），如 {"target":"staging"}'}
+            accessibilityLabel="Workflow inputs"
+            placeholder={'Inputs (optional), for example {"target":"staging"}'}
             value={inputs}
             onChangeText={setInputs}
           />
           <Action
-            label="确认运行"
+            label="Confirm run"
             disabled={busy || !ref.trim() || !workflow.trim()}
             onPress={() => void submit()}
           />

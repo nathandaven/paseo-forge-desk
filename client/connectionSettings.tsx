@@ -68,7 +68,7 @@ function Servers() {
       await remove(current);
       setRows((old) => old?.filter((r) => r.id !== current.id));
       back();
-      report("已删除连接 " + current.id);
+      report("Deleted connection " + current.id);
     } catch (e) {
       fail(String(e));
     } finally {
@@ -87,25 +87,30 @@ function Servers() {
               : [...(old ?? []), record],
           );
           back();
-          report("已保存 " + record.id + " · " + login);
+          report("Saved " + record.id + " · " + login);
         }}
       />
     );
   if (page.kind === "delete")
     return (
       <View style={{ gap: 12 }}>
-        <PageTitle title="删除服务器连接" back={back} disabled={busy} />
+        <PageTitle
+          title="Delete server connection"
+          back={back}
+          disabled={busy}
+        />
         <Text selectable style={{ color: c.foreground, fontWeight: "600" }}>
           {page.current.id} · {page.current.url}
         </Text>
         <Text style={{ color: c.foregroundMuted }}>
-          将移除本机保存的连接及其工作区绑定。远端仓库会保留。
+          This removes the locally saved connection and its workspace bindings.
+          Remote repositories stay as they are.
         </Text>
         {!!error && <Text style={{ color: c.statusDanger }}>{error}</Text>}
         <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>
-          <Action label="取消" onPress={back} disabled={busy} />
+          <Action label="Cancel" onPress={back} disabled={busy} />
           <Action
-            label="确认删除"
+            label="Confirm delete"
             primary
             onPress={() => void confirmDelete(page.current)}
             disabled={busy}
@@ -129,10 +134,10 @@ function Servers() {
           accessibilityRole="header"
           style={{ fontSize: 18, fontWeight: "600", color: c.foreground }}
         >
-          远端服务器
+          Remote servers
         </Text>
         <Action
-          label="添加服务器"
+          label="Add server"
           icon="Plus"
           primary
           disabled={!rows}
@@ -158,7 +163,7 @@ function Servers() {
               gap: 8,
             }}
           >
-            {["服务器", "类型", "实例 URL", "操作"].map((label, i) => (
+            {["Server", "Type", "Instance URL", "Actions"].map((label, i) => (
               <Text
                 key={label}
                 style={[
@@ -189,13 +194,13 @@ function Servers() {
         ))}
         {!rows?.length && (
           <Text style={{ padding: 16, color: c.foregroundMuted }}>
-            {error || (rows ? "尚未添加服务器" : "读取连接…")}
+            {error || (rows ? "No servers added yet" : "Reading connections…")}
           </Text>
         )}
       </View>
       {!!error && (
         <Action
-          label="重试"
+          label="Retry"
           onPress={() => {
             fail("");
             retry(attempt + 1);
@@ -242,7 +247,7 @@ function ServerRow({
         create: false,
         save: false,
       });
-      report("已连接 · " + login);
+      report("Connected · " + login);
     } catch (e) {
       setFailed(true);
       report(e instanceof Error ? e.message : String(e));
@@ -313,21 +318,21 @@ function ServerRow({
         }}
       >
         <Action
-          label={busy ? "验证中" : "验证"}
-          accessibilityLabel={"验证 " + r.id}
+          label={busy ? "Verifying" : "Verify"}
+          accessibilityLabel={"Verify " + r.id}
           disabled={busy}
           onPress={() => void check()}
         />
         <Action
-          label="编辑"
-          accessibilityLabel={"编辑 " + r.id}
+          label="Edit"
+          accessibilityLabel={"Edit " + r.id}
           icon="Pencil"
           iconOnly
           onPress={edit}
         />
         <Action
-          label="删除"
-          accessibilityLabel={"删除 " + r.id}
+          label="Delete"
+          accessibilityLabel={"Delete " + r.id}
           icon="Trash2"
           iconOnly
           onPress={remove}
@@ -349,7 +354,7 @@ function PageTitle({
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
       <Action
-        label="返回服务器列表"
+        label="Back to server list"
         icon="ChevronLeft"
         iconOnly
         onPress={back}
@@ -409,7 +414,9 @@ function ConnectionForm({
         setToken("");
         saved({ ...record, url: record.url.replace(/\/+$/, "") }, login);
       }
-      report((save ? "已保存，登录账号为 " : "验证成功，登录账号为 ") + login);
+      report(
+        (save ? "Saved, signed in as " : "Verified, signed in as ") + login,
+      );
     } catch (e) {
       fail(e instanceof Error ? e.message : String(e));
     } finally {
@@ -424,7 +431,7 @@ function ConnectionForm({
   return (
     <View style={{ gap: 10 }}>
       <PageTitle
-        title={current ? "编辑 " + current.id : "添加服务器"}
+        title={current ? "Edit " + current.id : "Add server"}
         back={back}
         disabled={busy}
       />
@@ -438,8 +445,12 @@ function ConnectionForm({
       >
         {!current && (
           <SettingsInput
-            label="连接名称"
-            placeholder={kind === "github" ? "默认 github" : "例如 team（英文、数字、点、下划线或连字符）"}
+            label="Connection name"
+            placeholder={
+              kind === "github"
+                ? "Defaults to github"
+                : "For example team (letters, digits, dots, underscores, or hyphens)"
+            }
             onChangeText={(text) => {
               edited();
               setId(text);
@@ -448,7 +459,7 @@ function ConnectionForm({
           />
         )}
         <SettingsSelect
-          label="服务类型"
+          label="Service type"
           value={kind}
           options={[
             { label: "Forgejo", value: "forgejo" },
@@ -465,7 +476,7 @@ function ConnectionForm({
         />
         <SettingsInput
           key={kind}
-          label="实例 URL"
+          label="Instance URL"
           initialValue={url}
           placeholder="https://git.example.com"
           onChangeText={(v) => {
@@ -475,14 +486,14 @@ function ConnectionForm({
           disabled={busy || kind === "github"}
         />
         <SettingsInput
-          label={kind === "github" ? "GitHub 访问令牌" : "访问令牌"}
+          label={kind === "github" ? "GitHub access token" : "Access token"}
           secureTextEntry
           placeholder={
             current
-              ? "保留现有凭据"
+              ? "Keep the existing credential"
               : kind === "github"
-                ? "留空使用 daemon 的 gh 登录"
-                : "输入 token"
+                ? "Leave empty to use the daemon's gh login"
+                : "Enter a token"
           }
           onChangeText={(v) => {
             edited();
@@ -501,15 +512,15 @@ function ConnectionForm({
       )}
       <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
         <Action
-          label="验证连接"
+          label="Verify connection"
           disabled={disabled}
           onPress={() => void submit(false)}
         />
         <View style={{ flex: 1 }} />
-        <Action label="取消" disabled={busy} onPress={back} />
+        <Action label="Cancel" disabled={busy} onPress={back} />
         <Action
           primary
-          label={busy ? "处理中…" : "保存"}
+          label={busy ? "Working…" : "Save"}
           disabled={disabled}
           onPress={() => void submit(true)}
         />

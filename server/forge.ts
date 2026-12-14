@@ -187,7 +187,8 @@ export function filePatch(
     index.headers.get("a/" + (previous || path) + " b/" + path);
   if (!block)
     return {
-      patch: "未找到可定位的文本差异（文件可能为二进制或路径经过转义）。",
+      patch:
+        "No locatable text diff found. The file may be binary, or the path may be escaped.",
       truncated: true,
     };
   const start = block.indexOf("\n@@ ");
@@ -212,7 +213,7 @@ export class Forge {
     raw: boolean | "count" = false,
   ): Promise<any> {
     const token = this.c.tokenEnv ? process.env[this.c.tokenEnv] : this.c.token;
-    if (!token) throw Error("连接缺少凭据。");
+    if (!token) throw Error("The connection has no credential.");
     const form = data instanceof FormData;
     const res = await fetch(this.c.url.replace(/\/$/, "") + "/api/v1" + path, {
       method,
@@ -235,25 +236,29 @@ export class Forge {
         if (
           /\bCONFLICT\b/i.test(str(report?.StdOut) + " " + str(report?.StdErr))
         )
-          throw Error("此次合并存在内容冲突。请在源分支解决冲突后刷新 PR。");
+          throw Error(
+            "This merge has content conflicts. Resolve them on the source branch, then refresh the PR.",
+          );
         if (/head out of date/i.test(str(report?.message)))
-          throw Error("源分支已有新提交，请刷新并重新核对。");
+          throw Error(
+            "The source branch has new commits. Refresh and check again.",
+          );
       }
       const reason: Record<number, string> = {
-        401: "令牌失效，请更新 daemon 的连接凭据。",
-        403: "当前账号或令牌无权执行此操作。",
-        404: "资源不存在或当前账号不可见。",
-        405: "仓库规则或当前 PR 状态不允许此操作。",
-        409: "远端状态冲突，请刷新。",
-        422: "请检查提交的字段及当前条目状态。",
-        429: "请求已限流，请稍后重试。",
+        401: "The token is invalid. Update the connection credential in the daemon.",
+        403: "This account or token may not perform that action.",
+        404: "The resource does not exist or is not visible to this account.",
+        405: "Repository rules or the current PR state do not allow that action.",
+        409: "The remote state changed. Refresh.",
+        422: "Check the submitted fields and the current item state.",
+        429: "Rate limited. Try again later.",
       };
       throw Error(
         "Forge " +
           method +
-          " 请求失败（HTTP " +
+          " request failed (HTTP " +
           res.status +
-          "）。" +
+          "). " +
           (reason[res.status] || ""),
       );
     }
@@ -269,7 +274,7 @@ export class Forge {
     if (raw) {
       if (num(res.headers.get("content-length")) > 12_000_000) {
         await res.body?.cancel();
-        throw Error("差异超过读取上限，请打开原网页。");
+        throw Error("The diff exceeds the read limit. Open the original page.");
       }
       const reader = res.body!.getReader(),
         parts: Uint8Array[] = [];
@@ -280,7 +285,9 @@ export class Forge {
         size += value.length;
         if (size > 12_000_000) {
           await reader.cancel();
-          throw Error("差异超过读取上限，请打开原网页。");
+          throw Error(
+            "The diff exceeds the read limit. Open the original page.",
+          );
         }
         parts.push(value);
       }
@@ -309,11 +316,12 @@ export class Forge {
       user = await this.call("/user");
     } catch (error) {
       if (error instanceof SyntaxError)
-        throw Error("响应格式错误，请检查实例根地址。");
+        throw Error("Unexpected response format. Check the instance root URL.");
       throw error;
     }
     const name = login(user);
-    if (!name) throw Error("实例未返回登录账号，请检查地址和 token。");
+    if (!name)
+      throw Error("The instance returned no login. Check the URL and token.");
     return name;
   }
   async identity() {
@@ -452,7 +460,7 @@ export class Forge {
           [web + "/issues/" + n, web + "/pulls/" + n].includes(parent)
         : permalinks.includes(o.html_url))
     )
-      throw Error("无法确认评论属于当前条目。");
+      throw Error("Could not confirm that the comment belongs to this item.");
     return {
       id: "comment:" + cid,
       type: "comment",
@@ -476,7 +484,7 @@ export class Forge {
   async timelineAnchor(n: number, cid: number) {
     const comment = await this.comment(n, cid),
       time = Date.parse(comment.at);
-    if (!Number.isFinite(time)) throw Error("无法定位评论时间。");
+    if (!Number.isFinite(time)) throw Error("Could not read the comment time.");
     // Forgejo/Gitea paginate by creation time, then numeric ID for ties.
     let low = 1,
       high: number | undefined,
@@ -497,7 +505,7 @@ export class Forge {
           ? Math.min(100000, page * 2)
           : Math.floor((low + high) / 2);
     }
-    throw Error("未在当前时间线中找到该评论。");
+    throw Error("Could not find that comment in the timeline.");
   }
   async timeline(n: number, page: number): Promise<Event[]> {
     return this.timelineEvents(n, page, await this.timelineRows(n, page));
@@ -605,23 +613,24 @@ export class Forge {
       branch = str(pr.head?.ref),
       name = str(repo?.full_name);
     if (pr.head?.sha !== head || pr.state !== "open" || pr.merged)
-      return "PR 已更新，请刷新。";
+      return "The PR changed. Refresh.";
     if (!branch || !/^[^/]+\/[^/]+$/.test(name) || !repo.default_branch)
-      return "无法确认源分支信息。";
-    if (branch === repo.default_branch) return "默认分支不能删除。";
+      return "Could not confirm the source branch.";
+    if (branch === repo.default_branch)
+      return "The default branch cannot be deleted.";
     if (branch === pr.base?.ref && repo.id && repo.id === pr.base?.repo_id)
-      return "源分支同时是目标分支。";
+      return "The source branch is also the target branch.";
     if (repo.archived || repo.permissions?.push === false)
-      return "当前账号不能删除此源分支。";
+      return "This account cannot delete the source branch.";
     const info = await this.call(
       "/repos/" +
         name.split("/").map(encodeURIComponent).join("/") +
         "/branches/" +
         branch.split("/").map(encodeURIComponent).join("/"),
     );
-    if (info.protected === true) return "受保护的分支不能删除。";
+    if (info.protected === true) return "A protected branch cannot be deleted.";
     if (info.protected !== false || info.commit?.id !== head)
-      return "无法确认源分支状态，请刷新。";
+      return "Could not confirm the source branch state. Refresh.";
     return "";
   }
   async branchCleanup(n: number, head: string) {
@@ -783,7 +792,9 @@ export class Forge {
   }
   private async checkHead(n: number, head: string) {
     if ((await this.item(n, "pull")).head !== head)
-      throw Error("PR 已有新提交，请刷新差异并重新定位行评。");
+      throw Error(
+        "The PR has new commits. Refresh the diff and relocate the line note.",
+      );
   }
   async diff(
     n: number,
@@ -818,7 +829,7 @@ export class Forge {
   ) {
     const parts = path.split("/");
     if (parts.some((s) => !s || s === "." || s === ".."))
-      throw Error("无效的文件路径。");
+      throw Error("Invalid file path.");
     if (!commit) await this.checkHead(n, head);
     const raw: string = await this.call(
       this.root +
@@ -830,7 +841,7 @@ export class Forge {
       undefined,
       true,
     );
-    if (raw.includes("\0")) throw Error("二进制文件没有文本上下文。");
+    if (raw.includes("\0")) throw Error("A binary file has no text context.");
     const lines = raw.split(/\r?\n/);
     if (lines.at(-1) === "") lines.pop();
     return {
@@ -882,41 +893,42 @@ export class Forge {
       const current = await this.req("/issues/comments/" + cmd.cid);
       const parent = current.issue_url || current.pull_request_url;
       if (!parent || !new URL(parent).pathname.endsWith("/" + n))
-        throw Error("评论与当前条目不符。");
+        throw Error("The comment does not belong to this item.");
       if ("updated" in cmd && cmd.updated && current.updated_at !== cmd.updated)
-        throw Error("评论已变更，请刷新后重新编辑。");
+        throw Error("The comment changed. Refresh and edit again.");
     }
     switch (cmd.op) {
       case "remove-wip": {
-        if (kind !== "pull") throw Error("仅支持修改 PR 标题。");
+        if (kind !== "pull") throw Error("Only PR titles can be changed.");
         const current = await this.req(pr);
         if (current.state !== "open" || current.merged || current.merged_at)
-          throw Error("PR 已关闭或合并，请刷新。");
+          throw Error("The PR is closed or merged. Refresh.");
         const title = withoutWipPrefix(cmd.title);
-        if (!title?.trim()) throw Error("移除 WIP 后需要保留标题。");
+        if (!title?.trim())
+          throw Error("Removing WIP would leave the title empty.");
         if (current.title === title) return {};
         if (current.title !== cmd.title)
-          throw Error("PR 标题已变更，请刷新后重试。");
+          throw Error("The PR title changed. Refresh and try again.");
         await this.req(pr, "PATCH", { title });
         return {};
       }
       case "cancel-auto-merge": {
         if (kind !== "pull" || this.c.kind !== "forgejo")
-          throw Error("该平台不支持取消此预约。");
+          throw Error("This platform cannot cancel that scheduled merge.");
         const current = await this.req(pr);
         if (
           current.state !== "open" ||
           current.merged ||
           current.head?.sha !== cmd.head
         )
-          throw Error("PR 状态已变化，请刷新。");
+          throw Error("The PR state changed. Refresh.");
         await this.req(pr + "/merge", "DELETE");
         break;
       }
       case "merge": {
         if (cmd.whenChecksSucceed && this.c.kind !== "forgejo")
-          throw Error("该平台不支持此预约方式。");
-        if (kind !== "pull") throw Error("仅支持合并 PR。");
+          throw Error("This platform does not support that merge schedule.");
+        if (kind !== "pull") throw Error("Only PRs can be merged.");
         const raw = await this.req(pr);
         const pull = mapItem(raw, "pull");
         if (
@@ -925,7 +937,7 @@ export class Forge {
           pull.draft ||
           pull.mergeable !== true
         )
-          throw Error("PR 状态已变化或暂不可合并，请刷新。");
+          throw Error("The PR changed or cannot merge right now. Refresh.");
         if (cmd.deleteSource) {
           const reason = await this.cleanupReason(raw, cmd.head);
           if (reason) throw Error(reason);
@@ -944,9 +956,13 @@ export class Forge {
           if (cmd.deleteSource) {
             const current = await this.item(n, "pull").catch(() => undefined);
             if (current?.state === "merged")
-              throw Error("PR 已合并。源分支删除结果待核对，请在源仓库查看。");
+              throw Error(
+                "The PR is merged. Verify the source branch deletion in the source repository.",
+              );
             if (!current)
-              throw Error("未能核对合并和源分支状态，请刷新 PR 后再操作。");
+              throw Error(
+                "Could not verify the merge and source branch. Refresh the PR before retrying.",
+              );
           }
           throw error;
         }
@@ -985,7 +1001,7 @@ export class Forge {
             url.password
           )
             throw Error(
-              "附件已上传。请检查服务器 ROOT_URL 与连接地址，随后重试写入链接。",
+              "The attachment uploaded. Check the server ROOT_URL and the connection URL, then retry writing the link.",
             );
           const href = url.href.replace(/[()<>]/g, (ch) =>
             encodeURIComponent(ch).replace("(", "%28").replace(")", "%29"),
@@ -1010,7 +1026,7 @@ export class Forge {
         break;
       case "state": {
         const latest = await this.item(n, kind);
-        if (latest.state === "merged") throw Error("PR 已合并。");
+        if (latest.state === "merged") throw Error("The PR is already merged.");
         if (latest.state === cmd.state) break;
         await this.req(kind === "pull" ? pr : issue, "PATCH", {
           state: cmd.state,
@@ -1057,7 +1073,7 @@ export class Forge {
         );
         break;
       case "link-images":
-        throw Error("当前连接使用评论附件 ID。");
+        throw Error("This connection uses comment attachment IDs.");
       case "attach": {
         const { bytes, filename } = await readAttachment(cmd, cwd);
         const data = new FormData();

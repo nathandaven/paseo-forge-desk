@@ -42,7 +42,7 @@ function CommitRow({ row }: { row: api.Commit }) {
       <Icon name="GitCommit" size={15} color={c.foregroundMuted} />
       <View style={{ flex: 1 }}>
         <Text numberOfLines={2} style={{ color: c.foreground, fontSize: 14 }}>
-          {row.subject || "提交详情不可用"}
+          {row.subject || "Commit details unavailable"}
         </Text>
         {!!row.author && (
           <Txt muted size={11}>
@@ -77,22 +77,25 @@ export function CommitPage({
   });
   return (
     <View>
-      {q.isLoading && <Txt muted>读取提交…</Txt>}
+      {q.isLoading && <Txt muted>Reading commits…</Txt>}
       {q.error && (
-        <Action label="提交读取失败，重试" onPress={() => void q.refetch()} />
+        <Action
+          label="Could not read commits. Retry"
+          onPress={() => void q.refetch()}
+        />
       )}
       {q.data?.map((row) => (
         <CommitRow key={row.sha} row={row} />
       ))}
       {q.data?.length === 0 && (
-        <Txt muted>{page === 1 ? "暂无提交" : "已到最后一页"}</Txt>
+        <Txt muted>{page === 1 ? "No commits" : "Last page reached"}</Txt>
       )}
       <Row>
         {page > 1 && (
-          <Action label="上一页" onPress={() => setPage(page - 1)} />
+          <Action label="Previous page" onPress={() => setPage(page - 1)} />
         )}
         {!!q.data?.length && q.data.length >= 30 && (
-          <Action label="下一页" onPress={() => setPage(page + 1)} />
+          <Action label="Next page" onPress={() => setPage(page + 1)} />
         )}
       </Row>
     </View>
@@ -114,7 +117,9 @@ function PushBatch({ ids, target }: { ids: string[]; target: api.Target }) {
         q.data ??
         ids.map((sha) => ({
           sha,
-          subject: q.isLoading ? "读取提交…" : "提交详情不可用",
+          subject: q.isLoading
+            ? "Reading commits…"
+            : "Commit details unavailable",
           author: "",
           url: repo + "/commit/" + sha,
         }))
@@ -122,7 +127,10 @@ function PushBatch({ ids, target }: { ids: string[]; target: api.Target }) {
         <CommitRow row={row} key={row.sha} />
       ))}
       {q.error && (
-        <Action label="重试读取提交" onPress={() => void q.refetch()} />
+        <Action
+          label="Retry reading commits"
+          onPress={() => void q.refetch()}
+        />
       )}
     </>
   );
@@ -149,7 +157,7 @@ export function PushList({
       )}
       {ids.length > count && (
         <Action
-          label={"更多提交 · 剩余 " + (ids.length - count)}
+          label={"More commits · " + (ids.length - count) + " left"}
           onPress={() => setCount(count + 5)}
         />
       )}
@@ -158,19 +166,19 @@ export function PushList({
 }
 
 const styles: Record<api.MergeStyle, string> = {
-  merge: "创建合并提交",
-  squash: "压缩合并",
-  rebase: "变基合并",
-  "rebase-merge": "变基并创建合并提交",
-  "fast-forward-only": "仅快进合并",
+  merge: "Create a merge commit",
+  squash: "Squash and merge",
+  rebase: "Rebase and merge",
+  "rebase-merge": "Rebase and create a merge commit",
+  "fast-forward-only": "Fast-forward only",
 };
 const states: Record<string, string> = {
-  success: "成功",
-  pending: "等待中",
-  partial: "按页显示",
-  failure: "失败",
-  error: "出错",
-  warning: "警告",
+  success: "Success",
+  pending: "Pending",
+  partial: "Paginated",
+  failure: "Failure",
+  error: "Error",
+  warning: "Warning",
 };
 function Checks({ item, target }: { item: api.Item; target: api.Target }) {
   const c = useColors();
@@ -186,19 +194,22 @@ function Checks({ item, target }: { item: api.Item; target: api.Target }) {
   });
   if (q.error)
     return (
-      <Action label="检查结果读取失败，重试" onPress={() => void q.refetch()} />
+      <Action
+        label="Could not read checks. Retry"
+        onPress={() => void q.refetch()}
+      />
     );
-  if (!q.data) return <Txt muted>读取检查结果…</Txt>;
+  if (!q.data) return <Txt muted>Reading checks…</Txt>;
   if (!q.data.rows.length && page === 1)
-    return <Txt muted>此提交暂无检查记录</Txt>;
+    return <Txt muted>No checks recorded for this commit</Txt>;
   return (
     <View>
       <Action
         icon={open ? "ChevronDown" : "ChevronRight"}
         label={
           q.data.state === "success"
-            ? "所有检查均成功"
-            : "检查状态 · " + (states[q.data.state] || q.data.state)
+            ? "All checks passed"
+            : "Check status · " + (states[q.data.state] || q.data.state)
         }
         onPress={() => setOpen(!open)}
       />
@@ -231,15 +242,20 @@ function Checks({ item, target }: { item: api.Item; target: api.Target }) {
                   {s.detail}
                 </Txt>
               )}
-              {!!s.url && <Action label="详情" onPress={() => follow(s.url)} />}
+              {!!s.url && (
+                <Action label="Details" onPress={() => follow(s.url)} />
+              )}
             </Row>
           ))}
           <Row>
             {page > 1 && (
-              <Action label="上一页检查" onPress={() => setPage(page - 1)} />
+              <Action
+                label="Previous checks"
+                onPress={() => setPage(page - 1)}
+              />
             )}
             {q.data.rows.length >= 30 && (
-              <Action label="更多检查" onPress={() => setPage(page + 1)} />
+              <Action label="More checks" onPress={() => setPage(page + 1)} />
             )}
           </Row>
         </>
@@ -345,21 +361,21 @@ export function MergeBox({
   const method = choice && methods.includes(choice) ? choice : methods[0];
   const reason =
     item.state === "merged" || sent
-      ? "此 PR 已合并"
+      ? "This PR is merged"
       : item.state === "closed"
-        ? "此 PR 已关闭"
+        ? "This PR is closed"
         : waiting
-          ? "已预约，所有检测成功后自动合并"
+          ? "Scheduled to merge automatically when all checks pass"
           : item.draft
-            ? "草稿 PR，等待标记为就绪"
+            ? "Draft PR, waiting to be marked ready"
             : item.mergeable !== true
               ? item.mergeable === false
-                ? "分支暂时无法自动合并"
-                : "合并状态尚未确定"
+                ? "This branch cannot merge automatically right now"
+                : "Merge status not determined yet"
               : !write
-                ? "当前账号没有合并权限"
+                ? "This account cannot merge"
                 : !method
-                  ? "仓库未提供可用的合并方式"
+                  ? "The repository offers no usable merge method"
                   : "";
   return (
     <View
@@ -377,28 +393,28 @@ export function MergeBox({
       <Txt bold>
         {reason ||
           (mergeConflict
-            ? "上次尝试的合并方式存在冲突"
+            ? "The last merge attempt had conflicts"
             : pending
-              ? "检测尚未全部通过，可预约自动合并"
-              : "此 PR 可以自动合并")}
+              ? "Not all checks passed yet. You can schedule an auto-merge."
+              : "This PR can merge automatically")}
       </Txt>
       {item.state === "open" && canEditTitle && cleanTitle !== null && (
         <Row>
           <Action
-            label="删除 WIP 前缀"
+            label="Remove WIP prefix"
             icon="Pencil"
             disabled={busy || !cleanTitle.trim()}
             onPress={() =>
               void submit({ op: "remove-wip", title: item.title }, () => {})
             }
           />
-          {!cleanTitle.trim() && <Txt muted>请先为 PR 填写标题</Txt>}
+          {!cleanTitle.trim() && <Txt muted>Give the PR a title first</Txt>}
         </Row>
       )}
       {waiting && write && (
         <Row>
           <Action
-            label="取消自动合并"
+            label="Cancel auto-merge"
             disabled={busy}
             onPress={() =>
               void submit({ op: "cancel-auto-merge", head: item.head }, () =>
@@ -412,7 +428,7 @@ export function MergeBox({
         <View style={{ gap: 4 }}>
           <Row>
             <Action
-              label="刷新合并状态"
+              label="Refresh merge status"
               disabled={busy}
               onPress={() => {
                 setMergeConflict(false);
@@ -420,13 +436,13 @@ export function MergeBox({
               }}
             />
             <Action
-              label="打开 PR 原页"
+              label="Open the PR page"
               icon="ExternalLink"
               onPress={() => void openWeb(item.url)}
             />
             {(item.mergeable === false || mergeConflict) && (
               <Action
-                label="冲突处理说明"
+                label="How to resolve conflicts"
                 icon={guide ? "ChevronUp" : "ChevronDown"}
                 onPress={() => setGuide(!guide)}
               />
@@ -434,9 +450,10 @@ export function MergeBox({
           </Row>
           {guide && (
             <Txt muted>
-              若原页提示冲突，在本地切换到源分支 {item.sourceBranch}
-              ，合入目标分支 {item.baseBranch}{" "}
-              的最新提交。逐文件解决冲突、提交并推回源分支，然后刷新这里。
+              If the PR page reports conflicts, switch to the source branch{" "}
+              {item.sourceBranch} locally and merge the latest commits from the
+              base branch {item.baseBranch}. Resolve conflicts file by file,
+              commit, push back to the source branch, then refresh here.
             </Txt>
           )}
         </View>
@@ -450,7 +467,8 @@ export function MergeBox({
             </Txt>
             {pending && (
               <Txt muted>
-                由 Forgejo 在检测成功后自动合并，关闭 Paseo 后仍会执行。
+                Forgejo merges it automatically once checks pass. The schedule
+                survives closing Paseo.
               </Txt>
             )}
             {item.sourceBranch && (
@@ -459,7 +477,7 @@ export function MergeBox({
                   accessibilityRole="checkbox"
                   aria-checked={canDelete && deleteSource}
                   accessibilityLabel={
-                    "合并后删除源分支 " +
+                    "Delete the source branch after merging " +
                     item.sourceRepo +
                     " / " +
                     item.sourceBranch
@@ -490,14 +508,15 @@ export function MergeBox({
                       color: canDelete ? c.foreground : c.foregroundMuted,
                     }}
                   >
-                    合并后删除源分支 {item.sourceRepo} / {item.sourceBranch}
+                    Delete the source branch after merging {item.sourceRepo} /{" "}
+                    {item.sourceBranch}
                   </Text>
                 </Pressable>
                 {cleanup.isLoading ? (
-                  <Txt muted>正在检查源分支…</Txt>
+                  <Txt muted>Checking the source branch…</Txt>
                 ) : cleanup.error ? (
                   <Action
-                    label="无法核对删除权限，重试"
+                    label="Could not verify delete permission. Retry"
                     onPress={() => void cleanup.refetch()}
                   />
                 ) : cleanup.data?.reason ? (
@@ -507,13 +526,15 @@ export function MergeBox({
             )}
             <Row>
               <Action
-                label="取消"
+                label="Cancel"
                 disabled={busy}
                 onPress={() => setConfirm(null)}
               />
               <Action
                 primary
-                label={pending ? "确认预约自动合并" : "确认合并"}
+                label={
+                  pending ? "Confirm scheduled auto-merge" : "Confirm merge"
+                }
                 disabled={busy || unknownChecks}
                 onPress={() => {
                   setConfirm(null);
@@ -529,7 +550,7 @@ export function MergeBox({
                     },
                     () => (pending ? setLocalSchedule(true) : setSent(true)),
                   ).then((error) =>
-                    setMergeConflict(!!error?.includes("存在内容冲突")),
+                    setMergeConflict(!!error?.includes("content conflicts")),
                   );
                 }}
               />
@@ -539,7 +560,7 @@ export function MergeBox({
           <Row>
             <Action
               primary
-              label={styles[method] + (pending ? "（当检测成功时）" : "")}
+              label={styles[method] + (pending ? " (when checks pass)" : "")}
               icon="GitMerge"
               disabled={busy || unknownChecks}
               onPress={() => {
@@ -550,7 +571,7 @@ export function MergeBox({
             {methods.length > 1 && (
               <ActionMenu
                 icon="ChevronDown"
-                label="选择合并方式"
+                label="Choose merge method"
                 disabled={busy}
                 options={() => ({
                   entries: methods.map((m) => ({

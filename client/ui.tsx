@@ -150,7 +150,7 @@ export function useLink(repoUrl: string) {
         url.username ||
         url.password
       )
-        throw Error("无效的仓库链接");
+        throw Error("Invalid repository link");
       await openExternalUrl(url.href);
     } catch (e) {
       toast.error(String(e));
@@ -159,7 +159,7 @@ export function useLink(repoUrl: string) {
 }
 
 export const uncertainWrite = (error: unknown) =>
-  /HTTP (408|5\d\d)|timeout|timed out|fetch failed|network|disconnect|connection lost|结果未知/i.test(
+  /HTTP (408|5\d\d)|timeout|timed out|fetch failed|network|disconnect|connection lost|result (?:is )?unknown/i.test(
     String(error),
   );
 

@@ -19,16 +19,16 @@ import {
 } from "./ui";
 import { bindFiles, pickFiles, type Attachment } from "./attachment";
 const tools = [
-  ["粗体", "**", "**"],
-  ["斜体", "*", "*"],
-  ["标题", "### ", ""],
-  ["引用", "> ", ""],
-  ["代码", "`", "`"],
-  ["链接", "[", "](https://)"],
-  ["列表", "- ", ""],
-  ["任务", "- [ ] ", ""],
-  ["表格", "\n| A | B |\n|---|---|\n| ", " | |\n"],
-  ["公式", "$", "$"],
+  ["Bold", "**", "**"],
+  ["Italic", "*", "*"],
+  ["Heading", "### ", ""],
+  ["Quote", "> ", ""],
+  ["Code", "`", "`"],
+  ["Link", "[", "](https://)"],
+  ["List", "- ", ""],
+  ["Task", "- [ ] ", ""],
+  ["Table", "\n| A | B |\n|---|---|\n| ", " | |\n"],
+  ["Math", "$", "$"],
 ];
 export function Editor({
   allowAttachments = true,
@@ -117,7 +117,7 @@ export function Editor({
   }
   const add = (f: Attachment) => {
     if (imagesOnly && !/\.(png|jpe?g|gif|webp)$/i.test(f.name)) {
-      toast.error("请选择 PNG、JPEG、GIF 或 WebP 图片。");
+      toast.error("Choose a PNG, JPEG, GIF, or WebP image.");
       return;
     }
     setFiles((v) => [...v, f]);
@@ -191,7 +191,7 @@ export function Editor({
           borderColor: c.border,
         }}
       >
-        {(["撰写", "预览"] as const).map((label, i) => (
+        {(["Write", "Preview"] as const).map((label, i) => (
           <View
             key={label}
             style={{
@@ -209,7 +209,7 @@ export function Editor({
       </View>
       {preview ? (
         <View style={{ minHeight: 94, padding: 8 }}>
-          <ForgeMarkdown>{value || "尚无内容"}</ForgeMarkdown>
+          <ForgeMarkdown>{value || "Nothing yet"}</ForgeMarkdown>
         </View>
       ) : (
         <>
@@ -313,7 +313,7 @@ export function Editor({
                   accept(choice % candidates.length);
                 }
               }}
-              placeholder="写评论，@ 提及账号，# 引用任务"
+              placeholder="Write a comment. Use @ to mention people and # to reference issues or PRs."
               style={{
                 minHeight: 100,
                 maxHeight: 180,
@@ -332,12 +332,12 @@ export function Editor({
               accept={accept}
               status={
                 term !== needle || opts.isFetching
-                  ? "正在搜索…"
+                  ? "Searching…"
                   : opts.error
-                    ? "搜索失败"
+                    ? "Search failed"
                     : type === "@"
-                      ? "没有匹配的账号"
-                      : "没有匹配的议题或 PR"
+                      ? "No matching accounts"
+                      : "No matching issues or PRs"
               }
             />
           )}
@@ -346,12 +346,12 @@ export function Editor({
       {pathOpen && (
         <>
           <Field
-            placeholder="相对于当前工作区的文件路径"
+            placeholder="File path relative to the current workspace"
             value={path}
             onChangeText={pathSet}
           />
           <Button
-            label="加入附件"
+            label="Add attachment"
             disabled={!path.trim()}
             onPress={() => {
               add({ name: path.trim() });
@@ -363,14 +363,15 @@ export function Editor({
       )}
       {files.length > 0 && (
         <Txt muted size={12}>
-          附件将上传到当前项目的评论附件服务。公开项目的附件可能公开访问。
+          Attachments upload to the project's comment attachment service.
+          Attachments on public projects may be publicly accessible.
         </Txt>
       )}
       {files.map((f, i) => (
         <Row key={i}>
           <Txt>{f.name}</Txt>
           <Button
-            label="移除"
+            label="Remove"
             disabled={busy}
             onPress={() => setFiles((v) => v.filter((_, j) => i !== j))}
           />
@@ -394,7 +395,7 @@ export function Editor({
           >
             {Platform.OS === "web" && (
               <Action
-                label="选择设备照片"
+                label="Choose a photo from this device"
                 icon="Image"
                 iconOnly
                 disabled={busy}
@@ -409,7 +410,7 @@ export function Editor({
               />
             )}
             <Action
-              label="添加附件"
+              label="Add attachment"
               icon="Paperclip"
               iconOnly
               disabled={busy}
@@ -423,7 +424,7 @@ export function Editor({
             />
             {Platform.OS === "web" && (
               <Action
-                label="工作区文件"
+                label="Workspace file"
                 icon="FolderOpen"
                 iconOnly
                 disabled={busy}
@@ -432,17 +433,21 @@ export function Editor({
             )}
           </View>
         )}
-        {onCancel && <Action label="取消" disabled={busy} onPress={onCancel} />}
+        {onCancel && (
+          <Action label="Cancel" disabled={busy} onPress={onCancel} />
+        )}
         {onState && (
           <Action
-            label={(value.trim() || files.length ? "评论并" : "") + stateLabel}
+            label={
+              (value.trim() || files.length ? "Comment and " : "") + stateLabel
+            }
             disabled={busy}
             onPress={onState}
           />
         )}
         <Action
           primary
-          label={editing ? "保存修改" : "发表评论"}
+          label={editing ? "Save changes" : "Post comment"}
           active
           disabled={busy || (!value.trim() && (editing || !files.length))}
           onPress={onSend}

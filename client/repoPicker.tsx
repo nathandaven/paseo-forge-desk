@@ -45,20 +45,20 @@ export function RepoPicker({
         {choices.map((r) => row(r, false))}
         {!!modules.length && (
           <Action
-            label={"子模块（" + modules.length + "）"}
+            label={"Submodules (" + modules.length + ")"}
             icon="Layers"
             onPress={() => show("modules")}
           />
         )}
         {!!connections.length && (
           <Action
-            label="搜索其他仓库"
+            label="Search other repositories"
             icon="Search"
             onPress={() => show("search")}
           />
         )}
         <Action
-          label="重新检测 Git remote"
+          label="Redetect Git remotes"
           icon="RefreshCw"
           onPress={refresh}
         />
@@ -68,12 +68,14 @@ export function RepoPicker({
     <View style={{ gap: 4 }}>
       <Row>
         <Action
-          label="返回仓库菜单"
+          label="Back to repository menu"
           icon="ChevronLeft"
           iconOnly
           onPress={() => show("root")}
         />
-        <Txt bold>{page === "search" ? "搜索其他仓库" : "子模块"}</Txt>
+        <Txt bold>
+          {page === "search" ? "Search other repositories" : "Submodules"}
+        </Txt>
       </Row>
       {page === "modules" ? (
         <View style={{ alignItems: "flex-start" }}>
@@ -96,7 +98,7 @@ export function RepoPicker({
           <Field
             value={text}
             onChangeText={search}
-            placeholder="按仓库名搜索"
+            placeholder="Search by repository name"
             maxLength={256}
             autoCapitalize="none"
             autoCorrect={false}

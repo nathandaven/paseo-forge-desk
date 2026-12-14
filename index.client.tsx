@@ -4,13 +4,13 @@ import { Panel } from "./client/panel";
 export default function contribute(client: PluginClientContext) {
   const removeSettings = client.addSettingsScreen({
     id: "connections",
-    title: "连接设置",
+    title: "Connection settings",
     icon: "Settings",
     Component: ConnectionSettings,
   });
   const removePanel = client.addWorkspacePanel({
     id: "forge-desk",
-    title: "Forge Desk",
+    title: "Forge",
     icon: "GitPullRequest",
     locations: ["workspace", "explorer"],
     Component: Panel,

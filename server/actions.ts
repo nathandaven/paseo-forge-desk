@@ -38,7 +38,8 @@ export function logTail(raw: string) {
     .split("\n");
   const clipped = lines.slice(-300).join("\n");
   return (
-    (lines.length > 300 || clipped.length > 32000 ? "… 较早日志已省略\n" : "") +
-    clipped.slice(-32000)
+    (lines.length > 300 || clipped.length > 32000
+      ? "… earlier log lines omitted\n"
+      : "") + clipped.slice(-32000)
   );
 }

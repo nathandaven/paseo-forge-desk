@@ -52,10 +52,10 @@ export function ThreadNavigation({
   const controls = [
     { label: backLabel, icon: "ChevronLeft", run: back },
     ...(home ? [{ label: homeLabel, icon: "House", run: home }] : []),
-    { label: "刷新当前页面", icon: "RefreshCw", run: refresh },
-    { label: "回到顶部", icon: "ArrowUpToLine", run: top },
+    { label: "Refresh this page", icon: "RefreshCw", run: refresh },
+    { label: "Back to top", icon: "ArrowUpToLine", run: top },
     {
-      label: loading ? "加载讨论中" : "跳到底部",
+      label: loading ? "Loading discussion" : "Jump to bottom",
       icon: loading ? "Loader" : "ArrowDownToLine",
       run: bottom,
     },
@@ -104,7 +104,11 @@ export function ThreadNavigation({
           ))}
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={expanded ? "收起阅读导航" : "展开阅读导航"}
+          accessibilityLabel={
+            expanded
+              ? "Collapse reading navigation"
+              : "Expand reading navigation"
+          }
           accessibilityState={{ expanded }}
           hitSlop={3}
           onPress={() => {

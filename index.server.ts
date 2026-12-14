@@ -64,7 +64,8 @@ export default function contribute(server: PluginServerContext) {
   );
   server.handle(api.commentImage, async (i, ctx) => {
     const provider = await repository(i, ctx);
-    if (!provider.commentImage) throw Error("当前连接不支持此图片。");
+    if (!provider.commentImage)
+      throw Error("The current connection does not support this image.");
     return provider.commentImage(i.name);
   });
   server.handle(api.comment, async (i, ctx) =>

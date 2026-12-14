@@ -1,120 +1,121 @@
-# Forge Desk 架构设计
+# Forge architecture design
 
-状态为待评审。交付单元是一个 Paseo 插件，由原生工作区面板与同一 daemon 中的 TypeScript 模块组成。远端 forge 是条目、审查和里程碑的事实来源。首版使用内置适配器、按需读取、提交后刷新，无需数据库、消息队列或独立服务。
+Status: awaiting review. The deliverable is a Paseo plugin made of a native workspace panel and TypeScript modules in the same daemon. The remote forge is the source of truth for items, reviews, and milestones. The first release uses built-in adapters, reads on demand, and refreshes after writes. It needs no database, message queue, or separate service.
 
-## 调用路径与所有权
+## Call path and ownership
 
 ```text
-Paseo 工作区面板
-  └─ 类型化 RPC（校验输入与输出）
-       └─ daemon：解析工作区、连接与账号，检查能力、调用操作
-            └─ 当前仓库的 Forge 接口
-                 ├─ Forgejo / Gitea → 按已验证版本复用 REST 实现
-                 ├─ GitHub → 后续 REST / GraphQL
-                 └─ GitLab → 后续项目路径、IID、diff refs 映射
+Paseo workspace panel
+  └─ typed RPC (validates input and output)
+       └─ daemon: resolves workspace, connection, and account; checks capability; runs the action
+            └─ Forge API for the current repository
+                 ├─ Forgejo / Gitea → reuse the REST implementation against verified versions
+                 ├─ GitHub → REST / GraphQL later
+                 └─ GitLab → project path, IID, and diff refs mapping later
 ```
 
-| 位置 | 职责 | 可以依赖 |
+| Location | Responsibility | May depend on |
 | --- | --- | --- |
-| client/ | 工作区面板、列表、详情、草稿、刷新和错误反馈 | Paseo client SDK、shared |
-| shared/ | RPC schema、可序列化的条目、页面、能力与错误类型 | 通用类型与校验库 |
-| server/ | 注册 RPC、可信工作区解析、选择连接与适配器、写入前检查 | Paseo server SDK、shared、providers |
-| server/providers/ | 把公共动作翻译为特定平台请求，处理鉴权、分页、数据映射和服务端错误 | shared、平台 HTTP 客户端 |
+| client/ | Workspace panel, lists, details, drafts, refresh, and error feedback | Paseo client SDK, shared |
+| shared/ | RPC schema, serializable items, pages, capabilities, and error types | General types and validation libraries |
+| server/ | Registers RPC, trusted workspace resolution, connection and adapter selection, pre-write checks | Paseo server SDK, shared, providers |
+| server/providers/ | Translates common actions into platform requests and handles auth, pagination, mapping, and server errors | shared, platform HTTP clients |
 
-编译时用一张 provider 名称到构造函数的表。首版 Gitea 与 Forgejo 各有登记项，共享已验证的调用和映射；行为出现差异时在对应操作处分开。界面根据返回的能力与术语渲染。RPC 按用户任务注册，保留各动作自己的输入校验，避免任意 URL 或任意操作名的通用代理。
+A table maps provider names to constructors at compile time. The first release registers Gitea and Forgejo separately while sharing the verified calls and mappings. Where behavior differs, the operations split. The UI renders from the returned capabilities and terms. RPC is registered per user task, and each action keeps its own input validation, so there is no generic proxy for arbitrary URLs or action names.
 
-## 连接与数据身份
+## Connections and data identity
 
-1. 客户端传 workspaceId。daemon 通过 Paseo 查询该工作区的实际路径，以 git -C 读取 Git remotes（兼容 worktree），支持 HTTPS、SSH、非默认端口和多级路径。优先使用显式绑定，其次是唯一匹配的 origin；fork 的 upstream、多连接或无法解析时由用户选择。SSH 别名、端口和实例子路径支持显式映射。
-2. 服务端配置保存连接 ID、平台类型、规范化的实例基址、受信任 remote 映射和凭据引用。令牌从 daemon 的凭据存储或主机环境引用读取，不进入客户端设置、日志、RPC 回包或原型。写入的请求目标由已配置连接构造，跨源重定向不转发凭据。连接测试返回当前账号。
-3. 仓库身份使用连接 ID 加平台仓库键；条目身份再加 kind 与仓库内编号。对编号、仓库路径和资源归属逐次校验。适配器私有保存 GitHub node ID、GitLab IID 等原生标识。分页游标对上层不透明，并限定原查询和仓库。不同账号的结果独立。
-4. 绑定变化使旧查询失效，晚返回的旧结果丢弃。客户端草稿按连接、账号、仓库、条目隔离。普通评论草稿保存在面板会话内，退出前提示未提交的修改。审查可能跨会话，daemon 在插件私有目录按账号、仓库、PR 和 revision 原子保存行评和总评。写入带草稿版本，冲突时提示另一窗口已修改；仅在确认发布后清除对应草稿。
+1. The client sends workspaceId. The daemon asks Paseo for the workspace's real path and reads Git remotes with git -C, including worktrees. It supports HTTPS, SSH, non-default ports, and nested paths. An explicit binding wins, then a unique origin match. The user picks when a fork has an upstream, when several connections match, or when resolution fails. SSH aliases, ports, and instance subpaths support explicit mapping.
+2. Server config stores the connection ID, platform type, normalized instance base URL, trusted remote mapping, and a credential reference. Tokens come from the daemon's credential store or host environment and never enter client settings, logs, RPC responses, or the prototype. Write requests target a configured connection, and cross-origin redirects do not forward credentials. A connection test returns the current account.
+3. Repository identity is the connection ID plus the platform repository key. Item identity adds kind and the repository-local number. The plugin checks the number, repository path, and resource ownership every time. Adapters keep native identifiers such as GitHub node IDs and GitLab IIDs private. Pagination cursors are opaque to callers and bound to the original query and repository. Results from different accounts stay separate.
+4. A binding change invalidates old queries, and late results from the old binding are dropped. Client drafts are isolated by connection, account, repository, and item. Ordinary comment drafts live in the panel session, and leaving warns about unsubmitted changes. Reviews may span sessions, so the daemon atomically saves line notes and the summary in the plugin's private directory by account, repository, PR, and revision. Writes carry a draft version, a conflict reports that another window changed it, and the draft is cleared only after the user confirms publication.
 
-## Forge 接口草案
+## Draft Forge API
 
-以下是调用约定。适配器在构造时已绑定连接和仓库；分页结果统一为 items 与 nextCursor，缺失下一页时返回 null。
+These are the calling conventions. An adapter is constructed with its connection and repository already bound. Paginated results are always items plus nextCursor, with null meaning no next page.
 
-| 接口组 | 操作与关键输入 | 输出 |
+| Group | Operations and key inputs | Output |
 | --- | --- | --- |
-| 条目 | listItems(kind, state, query, milestone, cursor)，getItem(ref) | 条目页或详情，含规范化状态及可用动作 |
-| 讨论 | listTimeline(ref, cursor)，addComment(ref, markdown)，editComment、deleteComment | 时间线页或新评论；引用回复复用 addComment |
-| 状态 | setState(ref, open 或 closed) | 最新状态；merged 单独表示且只读 |
-| 审查 | listFiles(pr, cursor)，getDiff(pr, revision, file)，listReviews(pr, cursor)，submitReview(pr, revision, verdict, summary, notes) | 文件页、带行坐标的 hunk、审查页、提交结果 |
-| 里程碑 | listMilestones(state, cursor)，createMilestone(input)，updateMilestone(id, patch)，assignMilestone(ref, id 或 null) | 里程碑、最新条目；关闭和重开复用 update |
-| 扩展 | 可选 boards 或 discussions 接口 | 各自定义列表与写入能力，等首个真实实现时确定方法 |
+| Items | listItems(kind, state, query, milestone, cursor), getItem(ref) | Item page or details, with normalized state and available actions |
+| Discussion | listTimeline(ref, cursor), addComment(ref, markdown), editComment, deleteComment | Timeline page or new comment. Quote replies reuse addComment |
+| State | setState(ref, open or closed) | Latest state. merged is separate and read-only |
+| Review | listFiles(pr, cursor), getDiff(pr, revision, file), listReviews(pr, cursor), submitReview(pr, revision, verdict, summary, notes) | File page, hunk with line coordinates, review page, submission result |
+| Milestones | listMilestones(state, cursor), createMilestone(input), updateMilestone(id, patch), assignMilestone(ref, id or null) | Milestone and latest item. Close and reopen reuse update |
+| Extensions | Optional boards or discussions APIs | Each defines its own list and write capabilities when the first real implementation appears |
 
-文件视图允许适配器内部读取整份 unified diff 再按文件切分。行评包含文件路径、旧或新侧、对应行号和读取时的版本标识；改名保留两侧路径。版本对适配器不透明，可携带平台需要的 head/base 等引用。原始 diff、二进制、超大或截断文件分别表达。只有能可靠定位的文本行显示行评入口。
+The file view lets an adapter read a whole unified diff and split it by file. A line note includes the file path, old or new side, line number, and the revision identifier that was read. A rename keeps both paths. The revision is opaque to adapters and can carry head, base, or other references the platform needs. Raw diffs, binary files, oversized files, and truncated files are expressed separately. Only text lines that can be located reliably get a line-note entry point.
 
-平台支持情况、仓库功能启用状态、当前条目的写权限分别计算。连接时用适配器声明、轻量版本与仓库元数据得出能力；连接重配或权限变化时失效，正常读取不下载完整 Swagger。未实现模块隐藏；已支持但只读时保留内容，操作处给出原因。仓库权限和分支规则可能在查看后变化，最终以远端写入结果为准。区分普通评论、PR 行评与原线程回复，独立的审查结论也按能力启用。
+Platform support, repository feature switches, and write permission on the current item are computed separately. On connect, the plugin derives capabilities from adapter declarations, lightweight version metadata, and repository metadata. They invalidate when the connection is reconfigured or permissions change, and normal reads do not download a full Swagger document. Unimplemented modules stay hidden. A supported module that is read-only keeps its content and explains the reason at the action. Repository permissions and branch rules can change after viewing, so the remote write result is final. Ordinary comments, PR line notes, and replies in the original thread are distinguished, and a standalone review verdict is enabled by capability.
 
-## 评论编辑所需的局部扩展
+## Local extensions needed for comment editing
 
-继续沿用面板 → RPC → 仓库适配器。增加一个面板内可复用的评论编辑器和三个小接口；仓库绑定、条目身份、里程碑及审查提交路径沿用现有设计。
+The panel → RPC → repository adapter path stays. Add one reusable comment editor inside the panel and three small APIs. Repository binding, item identity, milestones, and the review submission path keep the existing design.
 
-**客户端。** `CommentEditor` 管理原始文本、选区、撰写/预览模式、候选和待传附件。新评论与按 commentId 保存的编辑草稿隔离。工具栏、引用和补全只改文本，不触发 RPC 写入。普通正文、预览、评论交给同一个 Markdown 展示组件。菜单使用服务端给出的每条评论可用动作；复制通过 SDK 的 copyText 完成。公式可能包含代码、转义符或货币符号，按语法节点识别数学块；仅在显示时转换，编辑、复制与入库始终保留原始 Markdown。
+**Client.** `CommentEditor` owns the raw text, selection, Write/Preview mode, suggestions, and pending attachments. New comments and edits saved by commentId keep separate drafts. The toolbar, quoting, and autocomplete only change text and never trigger an RPC write. Ordinary bodies, previews, and comments all go through the same Markdown component. The menu uses the per-comment actions the server reports, and copying uses the SDK's copyText. Math may contain code, escapes, or currency symbols, so math blocks are recognized by syntax node and converted only for display. Editing, copying, and storage always keep the raw Markdown.
 
-**Paseo 控件核对。** 公开插件 SDK 的 `@getpaseo/plugin/client/ui` 导出 Markdown、TextInput、copyText。Markdown 接受字符串，提供 Web/iOS/Android 主题、表格、代码和链接；文档没有承诺 LaTeX 数学渲染。优先复用该控件，按拟支持的客户端版本实测行内和块级公式，若缺失，普通段落仍交宿主，公式节点走经验证的跨端数学组件，未能渲染时显示 TeX 原文。宿主未公开整套可重定向到 forge 的评论编辑器；AgentChat 和 agent 附件源用于 agent 会话。独立评论控件组合 TextInput、标签、按钮和候选列表。上传前单独核对各端文件选择和字节传输能力，可从已授权工作区文件选择作为补充；每端只开放已验证来源。HTML 使用内嵌 Marked、DOMPurify、KaTeX MathML 和选区转换模拟这些体验，不能据此推断宿主公式、上传或选区支持。[SDK Markdown](https://paseo.sh/docs/plugins/reference#markdown) · [原生输入与剪贴板](https://paseo.sh/docs/plugins/reference#copy-and-paste)
+**Paseo control check.** The public plugin SDK exports Markdown, TextInput, and copyText from `@getpaseo/plugin/client/ui`. Markdown accepts a string and provides Web/iOS/Android theming, tables, code, and links. The docs do not promise LaTeX math rendering. Reuse that control first and test inline and block math on the client versions we plan to support. If it is missing, ordinary paragraphs still go to the host, math nodes use a verified cross-platform math component, and unrendered math shows the TeX source. The host does not expose its comment editor for redirecting into a forge. AgentChat and the agent attachment source belong to agent sessions. The standalone comment control combines TextInput, labels, buttons, and the suggestion list. Check file picking and byte transfer on each platform before upload, and allow choosing an authorized workspace file as a fallback. Enable only verified sources per platform. The HTML prototype simulates these experiences with bundled Marked, DOMPurify, KaTeX MathML, and selection conversion. It does not prove host support for math, uploads, or selections. [SDK Markdown](https://paseo.sh/docs/plugins/reference#markdown) · [Native input and clipboard](https://paseo.sh/docs/plugins/reference#copy-and-paste)
 
-| 仓库适配器扩展 | 输入、输出与责任 |
+| Adapter extension | Inputs, outputs, and responsibilities |
 | --- | --- |
-| 评论管理 | 评论 DTO 增加稳定 ID、rawBody、permalink、updatedAt、允许动作。editComment/deleteComment 以仓库、条目和评论 ID 校验归属。编辑前检查最新版本；缺少条件写入的平台提示并实现尽力冲突检测。引用在本地构造，提交走原有 addComment。引用新 Issue 用 createIssue(title, rawBody)。 |
-| 自动补全 | suggest(ref, kind=user 或 item, query, cursor) 返回用户登录名、显示名、可用的 bot 标识，或条目种类、编号和标题。账号搜索受实例可见性限制，条目搜索限定目标仓库；GitLab 的 MR 在适配器返回本平台引用写法。客户端短防抖、取消或丢弃过时请求，缓存按账号与仓库隔离。 |
-| 评论附件 | 能力区分文件来源、评论附件写入、是否支持预上传。客户端持有待传项和本地占位 ID。daemon 校验仓库、大小、类型和目标后传 multipart，返回远端 ID 和可访问链接。凭据留在 daemon。 |
+| Comment management | The comment DTO adds a stable ID, rawBody, permalink, updatedAt, and allowed actions. editComment and deleteComment check ownership by repository, item, and comment ID. Check the latest revision before editing. Platforms without conditional writes get a warning and best-effort conflict detection. Quotes are built locally and submitted through the existing addComment. Referencing a new issue uses createIssue(title, rawBody). |
+| Autocomplete | suggest(ref, kind=user or item, query, cursor) returns user logins, display names, and usable bot markers, or an item's kind, number, and title. Account search follows instance visibility, and item search stays inside the target repository. GitLab MRs return this platform's reference syntax from the adapter. The client debounces briefly, cancels or drops stale requests, and isolates cached results by account and repository. |
+| Comment attachments | Capabilities distinguish file source, comment attachment writes, and pre-upload support. The client keeps pending items and local placeholder IDs. The daemon checks repository, size, type, and target, then sends multipart and returns the remote ID and accessible link. Credentials stay in the daemon. |
 
-**Forgejo 17.0.1 的提交顺序。** 实例有按 commentId 的 PATCH/DELETE 和 POST assets；附件上传需要已存在的评论 ID。新评论先发表可独立阅读的正文（去掉本地占位，纯附件使用文件名说明），拿到 ID 后逐个上传，再按原位置补写远端 Markdown 链接。UI 显示评论已发表和各文件状态。上传成功而补写失败时复用已返回的附件 ID；重试前优先读回评论和附件列表。编辑期间若正文又被修改，保留原稿并交给用户处理冲突。对支持预上传的平台可先上传再一次发评论；适配器选择顺序，UI 不把多步操作报成原子成功。不允许上传时说明原因并保留草稿。[实例 Swagger](https://forgejo.org/docs/v17.0/user/api/usage/)
+**Forgejo 17.0.1 submission order.** The instance has PATCH and DELETE by commentId, plus POST assets. Uploading an attachment needs an existing comment ID. A new comment first posts a body that reads on its own, with local placeholders removed and file names used for attachment-only comments. After the ID arrives, files upload one by one and remote Markdown links are written back at their original positions. The UI shows that the comment is posted and each file's state. If upload succeeds but the link write fails, reuse the returned attachment IDs, and read back the comment and attachment list before retrying. If the body changed during editing, keep the original draft and let the user resolve the conflict. Platforms with pre-upload can upload first and post once. The adapter chooses the order, and the UI never reports a multi-step action as an atomic success. When uploads are not allowed, explain why and keep the draft. [Instance Swagger](https://forgejo.org/docs/v17.0/user/api/usage/)
 
-验证覆盖复制原文、作者/维护者/只读三种权限、已删除和异地编辑的评论、跨仓库候选隔离、输入法及乱序候选、工具栏光标、表格与数学跨端表现、断网后的附件部分成功。真实网络写入与各平台兼容性留待实现期在测试仓库验收。
+Verification covers copying raw text, author, maintainer, and read-only permissions, deleted and externally edited comments, cross-repository suggestions, input methods, toolbar carets, tables and math, and partial attachment success after a network drop. Real network writes and platform compatibility are accepted in test repositories during implementation.
 
-## 时间线、组合操作与外链
+## Timeline, combined actions, and external links
 
-讨论页读接口扩展为 listTimeline。Forgejo 使用 GET /repos/{owner}/{repo}/issues/{index}/timeline。能力不足的适配器可以只产出评论，若 PR 审查另行读取，按远端事件或 review ID 去重。评论仍由原有评论写接口修改。TimelineEntry 是可判别的联合类型，公共字段包括带平台作用域的事件键、actor、createdAt、网页链接，载荷分评论、状态、标签、指派、里程碑、引用、审查、提交与未知事件。稳定按时间和平台顺序合并分页；编辑变更 updatedAt，保留创建时间。私有引用只显示当前账号能读取的内容，未知事件保留可用时间和链接。禁止根据正文中的关键词推断远端发生过标签、状态或提及通知。
+The discussion read API extends to listTimeline. Forgejo uses GET /repos/{owner}/{repo}/issues/{index}/timeline. An adapter with fewer capabilities can emit comments only. When PR reviews are read separately, deduplicate by remote event or review ID. Comments still change through the existing comment write API. TimelineEntry is a discriminated union. Common fields include a platform-scoped event key, actor, createdAt, and web link. Payloads cover comments, state, labels, assignment, milestones, references, reviews, commits, and unknown events. Pagination merges by time and platform order. Edits change updatedAt while keeping the creation time. Private references show only what the current account can read, and unknown events keep their available time and link. Never infer from body keywords that labels, state, or mention notifications happened remotely.
 
-底部按钮状态由条目状态、canComment、canChangeState、草稿/附件和提交进度派生。适配器有原生复合操作时优先采用；只有分开的接口时，先依据已有评论/附件协议发布，成功后执行 setState。评论失败不改状态；评论成功而状态失败时显示已发评论和单独重试状态的入口。未知结果时先读回，禁止重发整组。预防重复点击、并发关闭与已合并竞态。原地编辑按 commentId 在卡片内挂载同一编辑器，保存失败保持该卡片草稿。临时游标、选择、粘贴和拖放只属于客户端。文件选择、剪贴板文件和拖入文件都进入同一附件队列；不上传剪贴板内无关内容。
+Bottom button state derives from item state, canComment, canChangeState, draft or attachment state, and submission progress. Use a native compound action when the adapter has one. With only separate endpoints, post first under the comment and attachment protocol, then call setState after success. A failed comment leaves the state alone. A successful comment with a failed state change shows the posted comment and a separate state retry. On an unknown result, read back first and never resend the whole group. Guard against double taps, concurrent close, and an already-merged race. In-place editing mounts the same editor in the card by commentId, and a failed save keeps that card's draft. Temporary cursors, selections, pastes, and drops stay on the client. File picking, clipboard files, and dropped files all enter one attachment queue, and unrelated clipboard contents are not uploaded.
 
-详情增加 canonicalWebUrl 与可选元信息（标签、负责人、PR 分支/审查状态）。使用远端 html_url/web_url，验证 HTTP(S) 和所属实例；跳转仅由用户点击触发，通过公开客户端链接能力打开，令牌始终留在 daemon。引用来源不可见时保留可读事件摘要。验收覆盖同秒排序、重复分页、编辑不移位、跨项目引用、复合动作部分成功、空/纯空白草稿、仅附件、归档、已合并和原生端缺少文件剪贴板的情形。[实例时间线定义](https://forgejo.org/docs/v17.0/user/api/usage/)
+Details add canonicalWebUrl and optional metadata such as labels, assignees, PR branches, and review state. Use the remote html_url or web_url, verify HTTP(S) and the owning instance, and open only after a user click through the public client link capability. Tokens always stay in the daemon. When a reference source is not visible, keep a readable event summary. Acceptance covers same-second ordering, duplicate pages, edits that do not move items, cross-project references, partial success in combined actions, empty drafts, attachment-only comments, archived and merged items, and native clients without file clipboard support. [Instance timeline definition](https://forgejo.org/docs/v17.0/user/api/usage/)
 
-## 写入语义与恢复
+## Write semantics and recovery
 
-- 查询按视图分页，网络抖动允许重试读取；只缓存当前会话。评论成功后按远端 ID 去重并刷新详情。状态变化同时刷新列表、详情与关联里程碑；等待期间锁定该动作。
-- 关闭指定条目前再核对 repo、编号、状态。遇到已关闭可直接刷新；遇到已合并展示终态。评论和 review 提交可能已经落地但响应丢失，此时标记“结果待核对”，先拉取最新结果并让用户确认，避免自动重发。
-- 提交 review 前检查 head，优先使用平台原子或带版本条件的提交。仅能预检的平台仍有竞态，必须绑定原 revision；无法保证定位时提示刷新并重选行。多次远端调用发生部分成功时，返回已发布的评论 ID 与未提交草稿，逐项恢复；平台缺少可核对手段则标明状态未知。
-- 401 指向重新连接，403 说明缺少权限，404 同时考虑无权访问，429 按服务端等待时间提示。离线仍能编辑当前草稿；重新连接后由用户提交。服务端日志记录操作、目标与请求标识，屏蔽凭据和评论内容。
+- Queries paginate per view. Network hiccups may retry reads, and only the current session is cached. After a comment succeeds, deduplicate by remote ID and refresh details. A state change refreshes the list, details, and related milestones, and the action is locked while it waits.
+- Recheck the repository, number, and state before closing a given item. An already-closed item can just refresh, and an already-merged item shows its final state. A comment or review submission may have landed while its response was lost. Mark that result as unverified, read the latest state first, and let the user confirm instead of resending automatically.
+- Check head before submitting a review and prefer a platform-atomic or version-conditioned write. Platforms that only precheck still have a race, so bind the original revision. If a line cannot be located reliably, ask the user to refresh and pick again. When several remote calls partially succeed, return the posted comment ID and the unsubmitted draft and recover each part. Mark the state unknown when the platform offers no way to verify it.
+- A 401 means reconnect. A 403 means missing permission. A 404 also considers missing access, and a 429 follows the server's wait time. Offline editing still works on the current draft, and the user submits after reconnecting. Server logs record the operation, target, and request ID, and redact credentials and comment bodies.
 
-## 后续接入一个平台
+## Adding a platform later
 
-新增适配器并登记，先完成条目列表、详情和评论映射，再接状态更新、审查和里程碑。用能力描述提供 PR/MR 名称、支持的动作与限制。若新平台独有概念，等出现具体用例才扩展 shared 模型。GitHub Discussions 与 Projects 分别独立；GitLab 的项目路径与末级仓库名要完整保留。
+Add and register an adapter. Implement item lists, details, and comment mapping first, then state updates, reviews, and milestones. Capability descriptors provide the PR/MR name, supported actions, and limits. Add a platform-specific concept to the shared model only when a concrete use case appears. GitHub Discussions and Projects stay independent, and GitLab project paths keep the full nested path and the final repository name.
 
-## 参考实现与验证
+## Reference implementation and verification
 
-上游可参考列表/详情布局、Markdown 呈现和 Paseo RPC 注册方式。正式采用其 MIT 代码时保留版权及许可。GitHub GraphQL 查询、Projects 字段、gh 登录状态、全局 node ID 仅属于 GitHub 适配器。原生面板采用 addWorkspacePanel，配置入口采用插件设置页。[上游源码](https://github.com/alysnnix/paseo-github-integration/tree/aa435be4c0f542a0b0b9b7cc43a40e2e45f499bc) · [Paseo 插件接口](https://paseo.sh/docs/plugins/reference)
+Upstream provides a reference for list and detail layout, Markdown rendering, and Paseo RPC registration. Keep the copyright and license when adopting its MIT code. GitHub GraphQL queries, Projects fields, gh login state, and global node IDs belong only to the GitHub adapter. The native panel uses addWorkspacePanel, and the configuration entry uses the plugin settings screen. [Upstream source](https://github.com/alysnnix/paseo-github-integration/tree/aa435be4c0f542a0b0b9b7cc43a40e2e45f499bc) · [Paseo plugin API](https://paseo.sh/docs/plugins/reference)
 
-实现后以两套真实测试仓库独立验收 Gitea 与 Forgejo，记录准确版本及权限。共用契约样例覆盖分页、同号跨仓库隔离、引用、关闭和里程碑；平台专属用例覆盖旧/新行、文件改名、head 改变和复合提交部分成功。原生面板验证桌面与窄屏、键盘、只读账号、超时后恢复、切换仓库时旧响应和草稿隔离。只在测试仓库运行写入验收。
+After implementation, accept Gitea and Forgejo independently on two real test repositories and record the exact versions and permissions. Shared contract samples cover pagination, same-number isolation across repositories, references, close, and milestones. Platform-specific cases cover old and new lines, renamed files, a changed head, and partial success in a compound submission. The native panel is checked on desktop and narrow screens, with a keyboard, with a read-only account, after a timeout, and while switching repositories with old responses and drafts pending. Run write acceptance only on test repositories.
 
-## 顾问评审与取舍
+## Advisor review and tradeoffs
 
-Paseo 顾问 Gemini 4 Neon（xhigh）参与架构及界面评审。采纳静态注册表、实例级凭据、分开的平台契约验证、按文件加载单栏 diff，以及按 head 保存的可恢复审查草稿。窄屏判定基于面板实际宽度，Paseo 端用 tab state 保存当前条目、子页、筛选和阅读位置。大 diff 以虚拟列表渲染，二进制显示文件信息。引用以显式菜单为主，可用选区作为增强。
+Paseo advisor Gemini 4 Neon (xhigh) took part in the architecture and interface review. We adopted a static registry, instance-level credentials, separate platform contract verification, per-file single-column diff loading, and recoverable review drafts saved by head. Narrow-layout decisions use the panel's actual width, and Paseo stores the current item, subpage, filters, and reading position in tab state. Large diffs render as a virtual list, and binary files show file information. Quoting is primarily an explicit menu action, with selection as an enhancement.
 
-顾问建议推迟里程碑管理。考虑已确认的产品范围与 Forgejo 现有 API，我们保留首版里程碑页、归属与状态编辑，将项目看板和 agent 联动留至后续。设计验收时优先走完讨论和审查两条主路径。
-第二轮顾问评审聚焦实际 HTML。原型已加入逐行编辑和移除草稿、提交前跨文件核对、已发行评引用到主讨论，以及从条目返回原里程碑。关闭条目和更改列表筛选均保留当前阅读上下文。
+The advisor suggested deferring milestone management. Given the confirmed product scope and the existing Forgejo API, we kept the first-release milestone page, assignment, and state editing, and left project boards and agent links for later. Design acceptance walks the discussion and review paths first.
 
-本轮与同一位 Gemini Neon xhigh 顾问核对了 Forgejo 17 的时间线与手机/iPad 交互。样式和视图切换留在 client：按实际容器宽度布局；重排不重建条目身份与草稿。记录评论卡片在详情滚动容器中的相对位置，进入或退出编辑后尽量保持该位置；预览切换保存文本选区。原生客户端使用面板测量、键盘可见区域和安全区，HTML 评审稿采用容器查询与 visualViewport。窄屏的详情导航条放入纵向滚动区域；每个可滚动区域仅处理自己的滚动。图标和头像属于展示数据，TimelineEntry 和远端接口沿用现有定义。
+The second advisor round focused on the actual HTML. The prototype added line-note editing and removal, cross-file checks before submitting, quoting published line notes into the main discussion, and returning from an item to the original milestone. Closing an item and changing a list filter both keep the current reading context.
 
-响应式验收覆盖 320、390、540、768、820、1024、1366 px，重点是 820 → 540 → 820 时同一条评论的编辑态、选区和草稿。设备级验收另覆盖 iPad 横竖屏、Split View、外接键盘/触控板、系统输入法以及浮动键盘；HTML 视口测试不能替代原生端验收。
+This round also checked Forgejo 17 timeline and phone/iPad interaction with the same Gemini Neon xhigh advisor. Styling and view switching stay in the client: layout follows the actual container width, and a reflow does not rebuild item identity or drafts. The relative position of a comment card in the detail scroll container is recorded and preserved as far as possible when entering or leaving edit mode. Preview switching saves the text selection. The native client uses panel measurement, the keyboard-visible area, and safe areas. The HTML review draft uses container queries and visualViewport. The narrow-screen detail navigation bar sits inside the vertical scroll area, and each scroll region handles only its own scrolling. Icons and avatars are display data, and TimelineEntry and the remote API keep their existing definitions.
 
-## 0.1 实现与验收
+Responsive acceptance covers 320, 390, 540, 768, 820, 1024, and 1366 px, focusing on edit state, selection, and draft when resizing 820 → 540 → 820. Device-level acceptance also covers iPad portrait and landscape, Split View, external keyboard and trackpad, system input methods, and the floating keyboard. HTML viewport tests do not replace native device acceptance.
 
-两个入口注册同一个原生面板。client 负责布局、输入与草稿，shared 定义 RPC 的输入输出，server/providers.ts 将连接类型映射到适配器。Forgejo 与 Gitea 共享 REST 实现。仓库和令牌由 daemon 的私有配置提供。Paseo 宿主提供客户端的 React、React Query、Zod 与 Markdown。
+## 0.1 implementation and acceptance
 
-Gemini Neon xhigh 对照本设计审查了源码。修正了移动端输入选区、旧 head 行评重定位、附件链接写回、数字编号搜索，以及网络超时与本地校验失败的区分。读变更文件时按仓库和 head 短时复用最近一次 diff；评论后再上传附件，最后写回 Markdown，附件与状态的后续失败可单独继续。
+Both entry points register the same native panel. The client handles layout, input, and drafts. shared defines RPC input and output. server/providers.ts maps connection types to adapters, and Forgejo and Gitea share the REST implementation. The repository and token come from the daemon's private config. The Paseo host supplies React, React Query, Zod, and Markdown to the client.
 
-0.1 的审查草稿跟随各标签页保存。跨设备共享审查草稿、原生设备相册、公式渲染一致性和全部 Forgejo 时间线样式仍待后续验收。连接设置使用 daemon 文件；现有 PR 行评支持阅读及引用到讨论。原线程中的定向回复、Projects、独立 Discussions、GitHub 与 GitLab 适配器尚待实现。
+Gemini Neon xhigh reviewed the source against this design. It fixed mobile input selection, line notes relocating on an old head, attachment links written back, numeric number search, and telling a network timeout apart from a local validation failure. Reading a changed file briefly reuses the latest diff per repository and head. Attachments upload after the comment, and Markdown links are written back last, so later attachment and state failures can resume on their own.
 
-### 跨条目导航与缓存
+In 0.1, review drafts are saved per tab. Cross-device review drafts, the native photo library, consistent math rendering, and all Forgejo timeline styles still need later acceptance. Connection settings use a daemon file. Existing PR line notes can be read and quoted into the discussion. Targeted replies in the original thread, Projects, standalone Discussions, and the GitHub and GitLab adapters are not implemented yet.
 
-根列表独立保存页签、查询条件、页码和滚动位置。打开详情内的链接时，将当前条目类型、编号、讨论或文件视图、当前 diff 的文件与页码，以及阅读偏移压入栈。重复访问同一条目可形成不同的历史记录，最多保存最近 50 次跳转。返回弹出一条，仓库图标直接回到根列表，旁边的箭头打开远端仓库菜单。导航记录随当前标签页按工作区、连接和仓库隔离。
+### Cross-item navigation and caching
 
-窄面板仅挂载可见列表或当前详情。宽面板可以并排显示列表和当前详情。历史记录不持有组件、评论或 diff。React Query 在内存中复用服务端数据，30 秒内直接命中，再次访问过期数据时先显示缓存并后台更新。手动刷新重新读取当前仓库的活跃查询；写入会使该仓库的相关缓存失效。无观察者的数据通常在 5 分钟后回收，逐文件 diff 为 1 分钟。被回收的页面再次打开时重新读取；如果之前的长讨论已被回收，从标题开始阅读。
+The root list keeps its own tab, query, page, and scroll position. Opening a link inside details pushes the current item type, number, discussion or file view, current diff file and page, and reading offset onto a stack. Revisiting the same item creates separate history entries, up to the last 50 jumps. Back pops one entry. The repository icon returns to the root list, and the arrow next to it opens the remote repository menu. History is isolated by workspace, connection, and repository within the current tab.
 
-同仓库评论链接优先使用已显示的时间线。如果目标尚未显示，按工作区、连接、仓库、条目号及评论 ID 缓存单条评论。服务端确认评论归属后才返回内容。此时详情仅挂载目标评论，沿用原有的引用回复和附件操作。普通讨论在时间线进入视口时读取首批活动，随后按滚动方向分页。跳转评论后，第一次向边缘滚动才定位评论所在页，两侧共享定位结果，分别缓存较早和较晚的活动。向上补入时以原先的行作为滚动锚点。长评论与连续重复活动的折叠状态独立管理，只有用户操作折叠控件才展开。
+A narrow panel mounts only the visible list or the current details. A wide panel can show the list and current details side by side. History holds no components, comments, or diffs. React Query reuses server data in memory, hits it directly for 30 seconds, and on a later visit shows cached data while updating in the background. A manual refresh re-reads the active queries for the current repository, and a write invalidates that repository's related caches. Data without observers is usually collected after 5 minutes, and per-file diffs after 1 minute. A collected page is re-read when opened again. If a long discussion was collected, reading starts from the title.
 
-[长讨论与文件变更的滚动方案](long-page-scrolling.md)记录了共用渲染窗口、评论定位和补页时保持阅读位置的实现与验收情况。
+A comment link in the same repository uses the visible timeline first. If the target is not visible yet, the plugin caches the single comment by workspace, connection, repository, item number, and comment ID. The server returns the body only after confirming the comment's ownership. Details then mount only the target comment, keeping the existing quote reply and attachment actions. An ordinary discussion reads its first activity page when the timeline enters the viewport, then paginates in the scroll direction. After jumping to a comment, the first scroll toward an edge locates the page containing it. Both sides share the location result and cache earlier and later activity separately. When prepending, the previous rows become the scroll anchor. Long comments and groups of repeated activity keep independent collapse state, and only a collapse control expands them.
+
+[Long discussion and file change scrolling](long-page-scrolling.md) records the shared render window, comment location, and reading-position preservation when adding pages, along with acceptance results.

@@ -168,7 +168,7 @@ export function MenuHost({ children }: { children: React.ReactNode }) {
           <View style={[StyleSheet.absoluteFill, { zIndex: 20 }]}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="关闭菜单"
+              accessibilityLabel="Close menu"
               onPress={() => set(null)}
               style={StyleSheet.absoluteFill}
             />
@@ -270,7 +270,7 @@ export function PickerPage<T>({
   entry,
   select,
   clear,
-  clearLabel = "移除里程碑",
+  clearLabel = "Remove milestone",
   limit,
 }: {
   initialPage?: number;
@@ -292,14 +292,14 @@ export function PickerPage<T>({
   return (
     <View>
       {clear && <Action label={clearLabel} icon="X" onPress={clear} />}
-      {q.isLoading && <Txt muted>加载中…</Txt>}
+      {q.isLoading && <Txt muted>Loading…</Txt>}
       {q.error && (
         <>
           <Txt>{String(q.error)}</Txt>
-          <Action label="重试" onPress={() => void q.refetch()} />
+          <Action label="Retry" onPress={() => void q.refetch()} />
         </>
       )}
-      {q.data?.length === 0 && <Txt muted>本页没有可选项</Txt>}
+      {q.data?.length === 0 && <Txt muted>Nothing to pick on this page</Txt>}
       {q.data?.map((value) => {
         const choice = entry(value);
         return (
@@ -332,10 +332,10 @@ export function PickerPage<T>({
       })}
       <Row>
         {page > 1 && (
-          <Action label="上一页" onPress={() => setPage(page - 1)} />
+          <Action label="Previous page" onPress={() => setPage(page - 1)} />
         )}
         {q.data && q.data.length >= limit && (
-          <Action label="下一页" onPress={() => setPage(page + 1)} />
+          <Action label="Next page" onPress={() => setPage(page + 1)} />
         )}
       </Row>
     </View>

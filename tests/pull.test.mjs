@@ -131,11 +131,11 @@ test("branch cleanup checks the fork source, refuses protected/default heads, an
     head: ids[0],
     deleteSource: true,
   };
-  assert.match((await forge.branchCleanup(7, ids[0])).reason, /受保护/);
-  await assert.rejects(forge.change(7, "pull", cmd), /受保护/);
+  assert.match((await forge.branchCleanup(7, ids[0])).reason, /protected/i);
+  await assert.rejects(forge.change(7, "pull", cmd), /protected/i);
   protectedBranch = false;
   defaultBranch = "feat/change";
-  await assert.rejects(forge.change(7, "pull", cmd), /默认分支/);
+  await assert.rejects(forge.change(7, "pull", cmd), /default branch/i);
   assert.equal(posts.length, 0);
   defaultBranch = "main";
   await forge.change(7, "pull", cmd);
@@ -143,7 +143,7 @@ test("branch cleanup checks the fork source, refuses protected/default heads, an
     { Do: "merge", head_commit_id: ids[0], delete_branch_after_merge: true },
   ]);
   failCleanup = true;
-  await assert.rejects(forge.change(7, "pull", cmd), /PR 已合并/);
+  await assert.rejects(forge.change(7, "pull", cmd), /is merged/i);
 });
 
 test("a merge conflict is distinguished from a stale head", async (t) => {
@@ -159,9 +159,9 @@ test("a merge conflict is distinguished from a stale head", async (t) => {
         }),
   );
   const cmd = { op: "merge", method: "merge", head: ids[0] };
-  await assert.rejects(forge.change(3, "pull", cmd), /存在内容冲突/);
+  await assert.rejects(forge.change(3, "pull", cmd), /content conflicts/i);
   response = { message: "head out of date" };
-  await assert.rejects(forge.change(3, "pull", cmd), /已有新提交/);
+  await assert.rejects(forge.change(3, "pull", cmd), /new commits/i);
 });
 
 test("commit links retain repository boundaries, filters and anchored web links", async () => {
@@ -255,7 +255,7 @@ test("remove WIP from an open PR edits only its title and checks the current tit
   const cmd = { op: "remove-wip", title };
   await assert.rejects(
     forge.change(3, "pull", { ...cmd, title: "WIP: stale" }),
-    /已变更/,
+    /changed/i,
   );
   await forge.change(3, "pull", cmd);
   await forge.change(3, "pull", cmd);

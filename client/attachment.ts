@@ -23,13 +23,14 @@ async function preparePhoto(file: File, doc: Document): Promise<WebFile> {
   if (file.size <= maxBytes && /\.(png|jpe?g|webp|gif)$/i.test(file.name))
     return file;
   if (file.size > 32 * 1024 * 1024 || /gif$/i.test(file.type))
-    throw Error("此图片过大，请选择较小的图片。");
+    throw Error("That image is too large. Choose a smaller one.");
   const url = URL.createObjectURL(file),
     image = doc.createElement("img");
   try {
     await new Promise<void>((ok, fail) => {
       image.onload = () => ok();
-      image.onerror = () => fail(Error("无法读取此照片，请选择 JPEG 或 PNG。"));
+      image.onerror = () =>
+        fail(Error("Could not read that photo. Choose a JPEG or PNG."));
       image.src = url;
     });
     let edge = 2048;
@@ -42,7 +43,7 @@ async function preparePhoto(file: File, doc: Document): Promise<WebFile> {
       canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
       canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
       const ctx = canvas.getContext("2d");
-      if (!ctx) throw Error("设备无法缩小图片。");
+      if (!ctx) throw Error("This device cannot resize the image.");
       ctx.fillStyle = "#fff";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
@@ -57,7 +58,7 @@ async function preparePhoto(file: File, doc: Document): Promise<WebFile> {
         };
       edge = Math.floor(edge * 0.7);
     }
-    throw Error("缩小后图片仍超过 2 MiB。");
+    throw Error("The image is still over 2 MiB after resizing.");
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -68,7 +69,9 @@ export async function loadFiles(
 ) {
   for (const file of Array.from(files)) {
     if (file.size > 2 * 1024 * 1024)
-      throw Error("设备附件最大 2 MiB；大文件请使用工作区路径。");
+      throw Error(
+        "Device attachments max out at 2 MiB. Use a workspace path for larger files.",
+      );
     const bytes = new Uint8Array(await file.arrayBuffer());
     let s = "";
     for (let i = 0; i < bytes.length; i += 16384)

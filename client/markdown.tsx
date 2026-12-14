@@ -1,8 +1,7 @@
 import React, { createContext, useContext, useMemo } from "react";
 import { Text, View, ScrollView, Image, Pressable } from "react-native";
 import { Markdown } from "@getpaseo/plugin/client/ui";
-import type { Token, Tokens } from "marked";
-import { Lexer } from "./vendor/marked";
+import { Lexer, type Token, type Tokens } from "./vendor/marked";
 import { commitLink, itemLink } from "../shared/links";
 import { cacheKey, useColors } from "./ui";
 import { useRpc } from "@getpaseo/plugin/client";
@@ -37,7 +36,7 @@ function UploadedImage({
   return (
     <Pressable
       accessibilityRole="link"
-      accessibilityLabel="打开评论图片"
+      accessibilityLabel="Open comment image"
       onPress={() => follow(href)}
     >
       {q.data && failed !== q.data.url ? (
@@ -49,7 +48,7 @@ function UploadedImage({
         />
       ) : (
         <Text style={{ color: c.accent }}>
-          {q.isLoading ? "图片载入中…" : "打开图片"}
+          {q.isLoading ? "Loading image…" : "Open image"}
         </Text>
       )}
     </Pressable>

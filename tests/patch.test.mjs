@@ -81,8 +81,8 @@ test("context reads a slice at the reviewed revision and rejects stale revisions
   });
   assert.match(reads[0].pathname, /\/raw\/a%20b\/file\.ts$/);
   assert.equal(reads[0].searchParams.get("ref"), head);
-  await assert.rejects(forge.contextLines(1, "file.ts", "stale", 1, 1), /刷新/);
-  await assert.rejects(forge.contextLines(1, "../file.ts", head, 1, 1), /路径/);
+  await assert.rejects(forge.contextLines(1, "file.ts", "stale", 1, 1), /refresh/i);
+  await assert.rejects(forge.contextLines(1, "../file.ts", head, 1, 1), /path/i);
 });
 
 test("a new line before a replacement does not offset the word highlight", () => {
@@ -130,7 +130,7 @@ test("sequential file reads reuse the PR diff and check the revision on cache hi
   assert.match((await forge.diff(7, "b", "", head)).patch, /\+b\n/);
   assert.equal(downloads, 1);
   head = "next";
-  await assert.rejects(forge.diff(7, "a", "", "first"), /刷新/);
+  await assert.rejects(forge.diff(7, "a", "", "first"), /refresh/i);
   assert.equal(downloads, 1);
 });
 

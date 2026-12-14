@@ -47,9 +47,9 @@ import { Discussion } from "./discussion";
 function ItemHeading({ item, wide }: { item: api.Item; wide: boolean }) {
   const c = useColors();
   const badge = {
-    open: { label: "开放", color: c.statusSuccess },
-    closed: { label: "已关闭", color: c.statusDanger },
-    merged: { label: "已合并", color: "#a371d4" },
+    open: { label: "Open", color: c.statusSuccess },
+    closed: { label: "Closed", color: c.statusDanger },
+    merged: { label: "Merged", color: "#a371d4" },
   }[item.state];
   return (
     <Text
@@ -63,7 +63,7 @@ function ItemHeading({ item, wide }: { item: api.Item; wide: boolean }) {
       }}
     >
       <Text
-        accessibilityLabel={"状态：" + badge.label}
+        accessibilityLabel={"Status: " + badge.label}
         style={{
           color: badge.color,
           backgroundColor: c.surface2,
@@ -205,7 +205,7 @@ export function Panel(props: PluginWorkspacePanelProps) {
     q.data?.preferred;
   const picker = (
     <ActionMenu
-      label="选择远端仓库"
+      label="Choose a remote repository"
       icon="ChevronDown"
       options={() => ({
         entries: [],
@@ -258,16 +258,19 @@ export function Panel(props: PluginWorkspacePanelProps) {
           {q.error && (
             <Row>
               <Txt>{String(q.error)}</Txt>
-              <Button label="重试连接" onPress={() => void q.refetch()} />
+              <Button
+                label="Retry connection"
+                onPress={() => void q.refetch()}
+              />
             </Row>
           )}
-          {q.isLoading && <Txt muted>读取连接…</Txt>}
+          {q.isLoading && <Txt muted>Reading connections…</Txt>}
           {!selected && q.data && (
             <Row>
               <Txt>
                 {q.data.choices.length
-                  ? "选择远端仓库"
-                  : "未找到匹配的 Git remote。请检查工作区 remote，并在「设置 → 插件 → Forge Desk」中配置连接。"}
+                  ? "Choose a remote repository"
+                  : "No matching Git remote found. Check the workspace remotes, then configure a connection in Settings → Plugins → Forge."}
               </Txt>
               {picker}
             </Row>
@@ -497,7 +500,9 @@ function Desk({
         void qc.invalidateQueries({ queryKey });
       })
       .catch(() => {
-        toast.error("未能同步已读状态，再次打开该条目时会重试。");
+        toast.error(
+          "Could not sync the read state. It will retry the next time you open this item.",
+        );
       });
   }, [
     visit,
@@ -611,7 +616,9 @@ function Desk({
           });
         } catch {
           if (token === jumpToken.current)
-            toast.error("未能查询关联 PR，已打开提交差异。");
+            toast.error(
+              "Could not look up the linked PR. Opened the commit diff instead.",
+            );
         }
         if (token !== jumpToken.current) return;
       }
@@ -766,7 +773,7 @@ function Desk({
       if (current()) setJumping(false);
     }
   }
-  const backLabel = history.length ? "返回上一页" : "返回列表";
+  const backLabel = history.length ? "Back to previous page" : "Back to list";
   function goBack() {
     jumpToken.current++;
     setJumping(false);
@@ -831,11 +838,14 @@ function Desk({
     closed: 0,
   };
   const homeLabel =
-    "返回" +
-    { issue: "议题", pull: "PR", milestone: "里程碑", actions: "Actions" }[
-      mode
-    ] +
-    "首页";
+    "Back to " +
+    {
+      issue: "issues",
+      pull: "PRs",
+      milestone: "milestones",
+      actions: "Actions",
+    }[mode] +
+    " home";
   const repoControl = (
     <View
       style={{
@@ -866,7 +876,7 @@ function Desk({
       {wide && selected && (
         <Action
           iconOnly
-          label={hideList ? "展开列表" : "收起列表"}
+          label={hideList ? "Expand list" : "Collapse list"}
           icon={hideList ? "PanelLeftOpen" : "PanelLeftClose"}
           onPress={() => {
             if (!hideList) listRestore.current = listOffset.current;
@@ -881,7 +891,7 @@ function Desk({
           style={{ color: c.foregroundMuted, fontSize: 12, maxWidth: "40%" }}
         >
           {who.data.login}
-          {who.data.archived ? " · 已归档" : ""}
+          {who.data.archived ? " · Archived" : ""}
         </Text>
       )}
     </View>
@@ -907,14 +917,14 @@ function Desk({
         </View>
       )}
       <Action
-        label="刷新"
+        label="Refresh"
         icon="RefreshCw"
         iconOnly
         onPress={() => void refresh()}
       />
       {item && (
         <Action
-          label="打开原网页"
+          label="Open original page"
           icon="ExternalLink"
           iconOnly
           onPress={() =>
@@ -994,7 +1004,7 @@ function Desk({
                 color: mode === m ? c.foreground : c.foregroundMuted,
               }}
             >
-              {["议题", "PR", "里程碑", "Actions"][i]}
+              {["Issues", "PRs", "Milestones", "Actions"][i]}
               {(m === "issue" || m === "pull") && counts.data?.[m] != null && (
                 <Text style={{ fontSize: 12, color: c.foregroundMuted }}>
                   {" "}
@@ -1006,7 +1016,7 @@ function Desk({
         ))}
         <View style={{ flex: 1 }} />
         <Action
-          label="刷新"
+          label="Refresh"
           icon="RefreshCw"
           iconOnly
           onPress={() => void refresh()}
@@ -1024,7 +1034,7 @@ function Desk({
       ) : mode === "milestone" ? (
         <>
           {writable && (
-            <Button label="新建里程碑" onPress={() => edit(newMs)} />
+            <Button label="New milestone" onPress={() => edit(newMs)} />
           )}
           {ms.error && <Txt>{String(ms.error)}</Txt>}
           {ms.data?.map((m) => (
@@ -1039,13 +1049,13 @@ function Desk({
             >
               <Txt bold>{m.title}</Txt>
               <Txt muted>
-                {m.state} · {m.closed}/{m.closed + m.open} 已关闭 ·{" "}
-                {m.due || "无截止日期"}
+                {m.state} · {m.closed}/{m.closed + m.open} closed ·{" "}
+                {m.due || "No due date"}
               </Txt>
               <ForgeMarkdown>{m.description}</ForgeMarkdown>
               <Row>
                 <Button
-                  label="关联议题"
+                  label="Linked issues"
                   onPress={() => {
                     setFilter(m.id);
                     setMode("issue");
@@ -1053,14 +1063,14 @@ function Desk({
                   }}
                 />
                 <Button
-                  label="关联 PR"
+                  label="Linked PRs"
                   onPress={() => {
                     setFilter(m.id);
                     setMode("pull");
                     setPage(1);
                   }}
                 />
-                {writable && <Button label="编辑" onPress={() => edit(m)} />}
+                {writable && <Button label="Edit" onPress={() => edit(m)} />}
               </Row>
             </View>
           ))}
@@ -1080,7 +1090,7 @@ function Desk({
           >
             <Icon name="Search" size={15} color={c.foregroundMuted} />
             <Field
-              placeholder="搜索标题或 #编号"
+              placeholder="Search titles or #number"
               value={search}
               onChangeText={(s) => {
                 setSearch(s);
@@ -1128,14 +1138,14 @@ function Desk({
                       color: state === s ? c.foreground : c.foregroundMuted,
                     }}
                   >
-                    {s === "open" ? "开放" : "已关闭"}
+                    {s === "open" ? "Open" : "Closed"}
                   </Text>
                 </Pressable>
               ))}
             </View>
             {filter > 0 && (
               <Button
-                label="清除里程碑筛选"
+                label="Clear milestone filter"
                 onPress={() => {
                   setFilter(0);
                   setPage(1);
@@ -1145,12 +1155,14 @@ function Desk({
           </Row>
           {notifications.isError && (
             <Txt muted size={12}>
-              未能读取通知，刷新可重试
+              Could not read notifications. Refresh to retry.
             </Txt>
           )}
-          {rows.isLoading && <Txt muted>加载中…</Txt>}
+          {rows.isLoading && <Txt muted>Loading…</Txt>}
           {rows.error && <Txt>{String(rows.error)}</Txt>}
-          {rows.data?.length === 0 && <Txt muted>没有符合条件的条目</Txt>}
+          {rows.data?.length === 0 && (
+            <Txt muted>No items match these filters</Txt>
+          )}
           <View>
             {rows.data?.map((row) => (
               <Pressable
@@ -1161,7 +1173,7 @@ function Desk({
                   row.n +
                   " " +
                   row.title +
-                  (unread.has(row.n) ? "，有未读更新" : "")
+                  (unread.has(row.n) ? ", unread updates" : "")
                 }
                 onPress={() => {
                   setHistory([]);
@@ -1332,11 +1344,11 @@ function Desk({
                 {!wide && navigation}
                 {unknownReview === selected.n && (
                   <Button
-                    label="审查结果待核对 · 已检查远端后解锁"
+                    label="Review result unverified · unlocks after you check the remote"
                     onPress={() => setUnknownReview(0)}
                   />
                 )}
-                {detail.isLoading && <Txt muted>读取详情…</Txt>}
+                {detail.isLoading && <Txt muted>Reading details…</Txt>}
                 {detail.error && <Txt>{String(detail.error)}</Txt>}
                 {item && who.data && (
                   <>
@@ -1349,7 +1361,7 @@ function Desk({
                       {item.kind === "pull" && (
                         <Action
                           active={view === "discussion"}
-                          label="对话"
+                          label="Conversation"
                           onPress={() =>
                             openItem(item.n, item.kind, "discussion")
                           }
@@ -1358,28 +1370,28 @@ function Desk({
                       {item.kind === "pull" && (
                         <Action
                           active={view === "commits"}
-                          label="提交"
+                          label="Commits"
                           onPress={() => openItem(item.n, item.kind, "commits")}
                         />
                       )}
                       {item.kind === "pull" && (
                         <Action
                           active={view === "files"}
-                          label="文件变更"
+                          label="File changes"
                           onPress={() => openItem(item.n, item.kind, "files")}
                         />
                       )}
                       {writable ? (
                         <ActionMenu
                           icon="Milestone"
-                          label="设置里程碑"
+                          label="Set milestone"
                           disabled={busy}
                           caption={
-                            "里程碑 · " +
+                            "Milestone · " +
                             (item.milestoneTitle ||
                               (item.milestone
                                 ? "#" + item.milestone
-                                : "未设置"))
+                                : "Not set"))
                           }
                           options={() => ({
                             entries: [],
@@ -1415,18 +1427,20 @@ function Desk({
                         />
                       ) : (
                         <Txt muted>
-                          里程碑 ·{" "}
+                          Milestone ·{" "}
                           {item.milestoneTitle ||
-                            (item.milestone ? "#" + item.milestone : "未设置")}
+                            (item.milestone ? "#" + item.milestone : "Not set")}
                         </Txt>
                       )}
                     </Row>
                     {view === "files" && item.kind === "pull" && (
                       <ActionMenu
                         icon="GitCommit"
-                        label="选择对比的提交"
+                        label="Choose a base commit"
                         caption={
-                          commit ? "提交 " + commit.slice(0, 10) : "全部提交"
+                          commit
+                            ? "Commit " + commit.slice(0, 10)
+                            : "All commits"
                         }
                         options={() => ({
                           entries: [],
@@ -1442,7 +1456,7 @@ function Desk({
                                 readCommits({ ...target, n: item.n, page })
                               }
                               limit={30}
-                              clearLabel="全部提交"
+                              clearLabel="All commits"
                               clear={
                                 commit
                                   ? () => {
@@ -1605,7 +1619,7 @@ function Desk({
           )}
         </View>
         <Modal
-          title="里程碑"
+          title="Milestone"
           open={!!form}
           onOpenChange={(v) => {
             if (!v) edit(null);
@@ -1617,13 +1631,13 @@ function Desk({
                 <View style={{ gap: 8 }}>
                   <Field
                     value={form.title}
-                    placeholder="名称"
+                    placeholder="Name"
                     onChangeText={(title) => edit({ ...form, title })}
                   />
                   <Field
                     multiline
                     value={form.description}
-                    placeholder="描述"
+                    placeholder="Description"
                     onChangeText={(description) =>
                       edit({ ...form, description })
                     }
@@ -1634,7 +1648,7 @@ function Desk({
                     onChangeText={(due) => edit({ ...form, due })}
                   />
                   <Button
-                    label={form.state === "open" ? "开放" : "已关闭"}
+                    label={form.state === "open" ? "Open" : "Closed"}
                     onPress={() =>
                       edit({
                         ...form,
@@ -1643,9 +1657,9 @@ function Desk({
                     }
                   />
                   <Row>
-                    <Button label="取消" onPress={() => edit(null)} />
+                    <Button label="Cancel" onPress={() => edit(null)} />
                     <Button
-                      label="保存"
+                      label="Save"
                       disabled={
                         busy ||
                         !form.title.trim() ||
@@ -1678,8 +1692,10 @@ function Pages({
 }) {
   return (
     <Row>
-      {page > 1 && <Button label="上一页" onPress={() => set(page - 1)} />}{" "}
-      {next && <Button label="下一页" onPress={() => set(page + 1)} />}
+      {page > 1 && (
+        <Button label="Previous page" onPress={() => set(page - 1)} />
+      )}{" "}
+      {next && <Button label="Next page" onPress={() => set(page + 1)} />}
     </Row>
   );
 }

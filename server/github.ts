@@ -96,7 +96,7 @@ export class GitHub implements Repository {
   private readonly repo: string;
   constructor(connection: Connection, repo: string) {
     if (connection.url.replace(/\/+$/, "") !== "https://github.com")
-      throw Error("GitHub 连接地址应为 https://github.com。");
+      throw Error("The GitHub connection URL must be https://github.com.");
     this.connection = connection;
     this.repo = repo;
     this.root = "/repos/" + repo.split("/").map(enc).join("/");
@@ -146,8 +146,8 @@ export class GitHub implements Repository {
                       " · " +
                       stderr.split("\n")[0].replace(/^gh: /, "").slice(0, 230)
                   : method === "GET" || err.code === "ENOENT"
-                    ? "GitHub CLI 请求失败，请检查 daemon 的 gh 登录、网络和响应大小。"
-                    : "GitHub 写入结果未知，请刷新核对。",
+                    ? "GitHub CLI request failed. Check the daemon's gh login, network, and response size."
+                    : "The GitHub write result is unknown. Refresh to check.",
               ),
             );
           },
@@ -161,7 +161,8 @@ export class GitHub implements Repository {
           ? JSON.parse(output)
           : null;
     }
-    if (!token) throw Error("GitHub token 环境变量未设置。");
+    if (!token)
+      throw Error("The GitHub token environment variable is not set.");
     let res = await fetch("https://api.github.com" + path, {
       method,
       redirect: media === "text/plain" ? "manual" : "error",
@@ -178,7 +179,7 @@ export class GitHub implements Repository {
     if (media === "text/plain" && res.status === 302) {
       const link = new URL(res.headers.get("location") || "");
       if (link.protocol !== "https:" || link.username || link.password)
-        throw Error("无效的 GitHub 日志下载链接");
+        throw Error("Invalid GitHub log download link");
       res = await fetch(link, {
         redirect: "error",
         headers: { Range: "bytes=-65536" },
@@ -205,7 +206,7 @@ export class GitHub implements Repository {
         size += value.length;
         if (size > 12_000_000) {
           await reader.cancel();
-          throw Error("文件过大，请打开原网页。");
+          throw Error("The file is too large. Open the original page.");
         }
         parts.push(value);
       }
@@ -377,7 +378,7 @@ export class GitHub implements Repository {
       row.issue_url.toLowerCase() !==
       ("https://api.github.com" + this.root + "/issues/" + n).toLowerCase()
     )
-      throw Error("评论不属于当前条目。");
+      throw Error("The comment does not belong to this item.");
     return event({ ...row, event: "commented" }, n, 0, 1);
   }
   async timeline(n: number, page: number): Promise<Event[]> {
@@ -416,7 +417,7 @@ export class GitHub implements Repository {
       }
       page = high === undefined ? page * 2 : Math.floor((low + high) / 2);
     }
-    throw Error("时间线中找不到该评论。");
+    throw Error("Could not find that comment in the timeline.");
   }
   async reviewNotes(n: number, id: number, page: number) {
     const comments: Row[] = await this.req(
@@ -589,14 +590,15 @@ export class GitHub implements Repository {
     filePage?: number,
   ) {
     if (!commit && (await this.item(n, "pull")).head !== head)
-      throw Error("PR 已更新，请刷新。");
+      throw Error("The PR changed. Refresh.");
     for (let page = filePage ?? 1; ; page++) {
       const rows = await this.fileRows(n, page, commit);
       const file = rows.find((r) => r.filename === path);
       if (file) {
         if (typeof file.patch !== "string")
           return {
-            patch: "二进制文件或差异超过 GitHub 返回上限。",
+            patch:
+              "The file is binary, or the diff is larger than GitHub returns.",
             truncated: true,
           };
         const lines = file.patch.split("\n");
@@ -605,7 +607,8 @@ export class GitHub implements Repository {
           truncated: lines.length > 1500 || file.patch.length > 180000,
         };
       }
-      if (filePage || rows.length < 30) throw Error("找不到文件，请刷新。");
+      if (filePage || rows.length < 30)
+        throw Error("Could not find the file. Refresh.");
     }
   }
   async contextLines(
@@ -617,7 +620,7 @@ export class GitHub implements Repository {
     commit?: string,
   ) {
     if (path.split("/").some((p) => !p || p === "." || p === ".."))
-      throw Error("无效文件路径。");
+      throw Error("Invalid file path.");
     const raw = await this.api(
       this.root +
         "/contents/" +
@@ -671,11 +674,11 @@ export class GitHub implements Repository {
       repo = pr.head.repo;
     let reason = "";
     if (pr.head.sha !== head || pr.state !== "open")
-      reason = "PR 已更新，请刷新。";
+      reason = "The PR changed. Refresh.";
     else if (!repo || repo.full_name.toLowerCase() !== this.repo.toLowerCase())
-      reason = "仅支持清理同一仓库的源分支。";
+      reason = "Only source branches in the same repository can be cleaned up.";
     else if (branch === repo.default_branch || branch === pr.base.ref)
-      reason = "默认分支和目标分支不能删除。";
+      reason = "The default and target branches cannot be deleted.";
     else {
       const info = await this.req("/branches/" + enc(branch));
       if (
@@ -683,7 +686,8 @@ export class GitHub implements Repository {
         info.commit?.sha !== head ||
         repo.permissions?.push === false
       )
-        reason = "源分支已更新、受保护或缺少权限。";
+        reason =
+          "The source branch changed, is protected, or is missing permissions.";
     }
     return { reason, branch };
   }
@@ -732,7 +736,7 @@ export class GitHub implements Repository {
         if (String(e).includes("HTTP 404")) return;
       }
       throw Error(
-        "PR 已合并，源分支清理未完成。请检查分支是否已有新提交以及 daemon 的 Git 和 gh 凭据。",
+        "The PR is merged but the source branch cleanup did not finish. Check whether the branch has new commits, and check the daemon's Git and gh credentials.",
       );
     } finally {
       await rm(dir, { recursive: true, force: true });
@@ -744,7 +748,7 @@ export class GitHub implements Repository {
     );
     const url = new URL(file.download_url);
     if (url.origin !== "https://raw.githubusercontent.com")
-      throw Error("无法读取此图片。");
+      throw Error("Could not read this image.");
     return { url: url.href };
   }
   private async uploadCommentImage(
@@ -757,7 +761,9 @@ export class GitHub implements Repository {
       repo.archived ||
       !Number.isSafeInteger(repo.id)
     )
-      throw Error("当前账号无法上传此仓库的评论图片。");
+      throw Error(
+        "This account cannot upload comment images to this repository.",
+      );
     const { bytes, filename } = await readAttachment(cmd, cwd);
     const b = Buffer.from(bytes);
     const mime =
@@ -771,7 +777,7 @@ export class GitHub implements Repository {
                 b.toString("ascii", 8, 12) === "WEBP"
               ? "image/webp"
               : "";
-    if (!mime) throw Error("请选择 PNG、JPEG、GIF 或 WebP 图片。");
+    if (!mime) throw Error("Choose a PNG, JPEG, GIF, or WebP image.");
     const endpoint =
       "https://uploads.github.com/user-attachments/assets?" +
       new URLSearchParams({
@@ -784,7 +790,7 @@ export class GitHub implements Repository {
       const token = this.connection.tokenEnv
         ? process.env[this.connection.tokenEnv]
         : this.connection.token;
-      if (!token) throw Error("GitHub 连接缺少凭据。");
+      if (!token) throw Error("The GitHub connection has no credential.");
       const response = await fetch(endpoint, {
         method: "POST",
         redirect: "error",
@@ -799,9 +805,9 @@ export class GitHub implements Repository {
       });
       if (!response.ok)
         throw Error(
-          "GitHub 官方附件服务拒绝上传（HTTP " +
+          "The official GitHub attachment service rejected the upload (HTTP " +
             response.status +
-            "），请核对令牌权限和凭据类型。",
+            "). Check the token permissions and credential type.",
         );
       asset = await response.json();
     } else {
@@ -835,8 +841,8 @@ export class GitHub implements Repository {
         );
         throw Error(
           status
-            ? "GitHub 官方附件上传失败（HTTP " + status[1] + "）。"
-            : "GitHub 附件上传结果未知，请检查网络和 daemon 的 gh 登录。",
+            ? "GitHub attachment upload failed (HTTP " + status[1] + ")."
+            : "The GitHub attachment upload result is unknown. Check the network and the daemon's gh login.",
         );
       } finally {
         await rm(dir, { recursive: true, force: true });
@@ -848,7 +854,7 @@ export class GitHub implements Repository {
         asset.url,
       )
     )
-      throw Error("GitHub 未返回可用的官方附件链接。");
+      throw Error("GitHub did not return a usable official attachment link.");
     return { url: asset.url };
   }
   async change(
@@ -861,8 +867,9 @@ export class GitHub implements Repository {
       cmd.op === "cancel-auto-merge" ||
       (cmd.op === "merge" && cmd.whenChecksSucceed)
     )
-      throw Error("此预约操作仅支持 Forgejo。");
-    if (cmd.op === "link-assets") throw Error("GitHub 附件使用官方链接。");
+      throw Error("Scheduled merges are only supported on Forgejo.");
+    if (cmd.op === "link-assets")
+      throw Error("GitHub attachments use official links.");
     const issue = "/issues/" + n,
       pr = "/pulls/" + n;
     if ("cid" in cmd) {
@@ -870,7 +877,7 @@ export class GitHub implements Repository {
       if (cmd.op === "link-images") {
         const additions = [...new Set(cmd.urls)]
           .filter((url) => !comment.body.includes("(" + url + ")"))
-          .map((url) => "![图片](" + url + ")");
+          .map((url) => "![image](" + url + ")");
         if (additions.length)
           await this.req("/issues/comments/" + cmd.cid, "PATCH", {
             body: [comment.body, ...additions].filter(Boolean).join("\n\n"),
@@ -878,7 +885,7 @@ export class GitHub implements Repository {
         return {};
       }
       if ("updated" in cmd && cmd.updated && cmd.updated !== comment.updated)
-        throw Error("评论已更新，请刷新。");
+        throw Error("The comment changed. Refresh.");
     }
     switch (cmd.op) {
       case "attach":
@@ -934,7 +941,7 @@ export class GitHub implements Repository {
         };
       case "review":
         if ((await this.item(n, "pull")).head !== cmd.head)
-          throw Error("PR 已更新，请刷新后提交审查。");
+          throw Error("The PR changed. Refresh before submitting the review.");
         await this.req(pr + "/reviews", "POST", {
           commit_id: cmd.head,
           event: cmd.verdict === "APPROVED" ? "APPROVE" : cmd.verdict,
@@ -948,15 +955,16 @@ export class GitHub implements Repository {
         });
         break;
       case "remove-wip": {
-        if (kind !== "pull") throw Error("仅支持修改 PR 标题。");
+        if (kind !== "pull") throw Error("Only PR titles can be changed.");
         const current = await this.req(pr);
         if (current.state !== "open" || current.merged || current.merged_at)
-          throw Error("PR 已关闭或合并，请刷新。");
+          throw Error("The PR is closed or merged. Refresh.");
         const title = withoutWipPrefix(cmd.title);
-        if (!title?.trim()) throw Error("移除 WIP 后需要保留标题。");
+        if (!title?.trim())
+          throw Error("Removing WIP would leave the title empty.");
         if (current.title === title) return {};
         if (current.title !== cmd.title)
-          throw Error("PR 标题已变更，请刷新后重试。");
+          throw Error("The PR title changed. Refresh and try again.");
         await this.req(pr, "PATCH", { title });
         return {};
       }
@@ -966,12 +974,13 @@ export class GitHub implements Repository {
           : undefined;
         if (cleanup?.reason) throw Error(cleanup.reason);
         if (!["squash", "merge", "rebase"].includes(cmd.method))
-          throw Error("GitHub 不支持该合并方法。");
+          throw Error("GitHub does not support that merge method.");
         const result = await this.req(pr + "/merge", "PUT", {
           sha: cmd.head,
           merge_method: cmd.method,
         });
-        if (!result.merged) throw Error("GitHub 未合并此 PR，请刷新状态。");
+        if (!result.merged)
+          throw Error("GitHub did not merge this PR. Refresh the state.");
         if (cleanup) await this.deleteMergedBranch(cleanup.branch, cmd.head);
         break;
       }

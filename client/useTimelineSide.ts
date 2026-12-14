@@ -31,7 +31,7 @@ export function useTimelineSide(
         queryFn: () => seek({ ...target, n, cid: cid! }),
       });
       const index = pivot.rows.findIndex((e) => e.commentId === cid);
-      if (index < 0) throw Error("评论位置已变化，请刷新后重试。");
+      if (index < 0) throw Error("The comment moved. Refresh and try again.");
       let rows =
         step < 0 ? pivot.rows.slice(0, index) : pivot.rows.slice(index + 1);
       let next = pivot.page + step;
