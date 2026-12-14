@@ -54,6 +54,49 @@ function configFile() {
     join(homedir(), ".config", "forge-desk", "connections.json")
   );
 }
+function envConnection(): Connection | undefined {
+  const token = process.env.FORGEJO_TOKEN?.trim();
+  const host = process.env.FORGEJO_HOST?.trim();
+  const url = process.env.FORGEJO_URL?.trim();
+  if (!token || (!host && !url)) return;
+  try {
+    const raw = url || (/^https?:\/\//.test(host!) ? host! : "https://" + host);
+    const u = new URL(raw);
+    const user = process.env.FORGEJO_USERNAME?.trim();
+    const id =
+      user && segment.safeParse(user).success
+        ? user
+        : u.hostname.replace(/[^\w.-]/g, "-");
+    if (!id) return;
+    const parsed = entry.safeParse({
+      id,
+      kind: "forgejo",
+      url: u.origin + u.pathname.replace(/\/+$/, ""),
+      tokenEnv: "FORGEJO_TOKEN",
+    });
+    return parsed.success ? parsed.data : undefined;
+  } catch {
+    return;
+  }
+}
+function sameOrigin(a: string, b: string) {
+  try {
+    return new URL(a).origin === new URL(b).origin;
+  } catch {
+    return false;
+  }
+}
+function allConnections(config: z.infer<typeof schema>) {
+  const fromEnv = envConnection();
+  if (
+    !fromEnv ||
+    config.connections.some(
+      (c) => c.id === fromEnv.id || sameOrigin(c.url, fromEnv.url),
+    )
+  )
+    return config.connections;
+  return [...config.connections, fromEnv];
+}
 export async function settings() {
   try {
     return schema.parse(JSON.parse(await readFile(configFile(), "utf8")));
@@ -66,11 +109,14 @@ export async function settings() {
   }
 }
 export async function connectionList() {
-  return (await settings()).connections.map(({ id, kind, url }) => ({
-    id,
-    kind,
-    url,
-  }));
+  return allConnections(await settings()).map(
+    ({ id, kind, url, tokenEnv }) => ({
+      id,
+      kind,
+      url,
+      ...(tokenEnv ? { tokenEnv } : {}),
+    }),
+  );
 }
 
 let pendingSave = Promise.resolve();
@@ -88,23 +134,44 @@ function queued<T>(operation: () => Promise<T>) {
 }
 async function checkAndSave(draft: ConnectionDraft) {
   const config = await settings();
-  const current = config.connections.find((c) => c.id === draft.id);
+  const current =
+    config.connections.find((c) => c.id === draft.id) ??
+    (envConnection()?.id === draft.id ? envConnection() : undefined);
   if (draft.create && current)
     throw Error("That connection name already exists.");
   if (!draft.create && !current)
     throw Error("The connection was removed. Reopen settings.");
   const url = draft.url.trim().replace(/\/+$/, "");
-  const token = draft.token.trim();
+  const input = draft.token.trim();
+  const tokenEnv =
+    /^[A-Za-z_][A-Za-z0-9_]*$/.test(input) && process.env[input] !== undefined
+      ? input
+      : undefined;
+  const token = tokenEnv ? "" : input;
+  const envToken = process.env.FORGEJO_TOKEN?.trim();
+  const fallback =
+    draft.kind !== "github" &&
+    envToken &&
+    !current?.token &&
+    !current?.tokenEnv;
   if (
     draft.kind !== "github" &&
     !token &&
+    !tokenEnv &&
+    !fallback &&
     (!current || url !== current.url.replace(/\/+$/, ""))
   ) {
     throw Error(
-      "Enter a token for that instance when adding a connection or changing its URL.",
+      "Enter a token or an environment variable name, or set FORGEJO_TOKEN on the daemon host.",
     );
   }
-  if (current && current.kind !== draft.kind && !token)
+  if (
+    current &&
+    current.kind !== draft.kind &&
+    !token &&
+    !tokenEnv &&
+    !fallback
+  )
     throw Error(
       "Enter the token again when changing an existing connection's service type.",
     );
@@ -113,7 +180,13 @@ async function checkAndSave(draft: ConnectionDraft) {
     id: draft.id,
     kind: draft.kind,
     url,
-    ...(token ? { token, tokenEnv: undefined } : {}),
+    ...(token
+      ? { token, tokenEnv: undefined }
+      : tokenEnv
+        ? { token: undefined, tokenEnv }
+        : fallback
+          ? { token: undefined, tokenEnv: "FORGEJO_TOKEN" }
+          : {}),
   });
   if (!parsed.success)
     throw Error(
@@ -122,8 +195,8 @@ async function checkAndSave(draft: ConnectionDraft) {
   const connection = parsed.data;
   const login = await connect(connection, "").verifyLogin();
   if (draft.save) {
-    if (current)
-      config.connections[config.connections.indexOf(current)] = connection;
+    const index = current ? config.connections.indexOf(current) : -1;
+    if (index >= 0) config.connections[index] = connection;
     else config.connections.push(connection);
     await writeConfig(config);
   }
@@ -133,6 +206,10 @@ export function removeConnection(target: ConnectionSummary) {
   return queued(async () => {
     const config = await settings();
     const row = config.connections.find((c) => c.id === target.id);
+    if (!row && envConnection()?.id === target.id)
+      throw Error(
+        "This connection comes from FORGEJO_HOST and FORGEJO_TOKEN. Remove those environment variables to delete it.",
+      );
     if (!row) return {};
     if (row.url !== target.url || row.kind !== target.kind)
       throw Error(
@@ -241,13 +318,14 @@ function moduleRemote(url: string, parent?: string) {
 }
 
 export async function searchRepositories(id: string, q: string, page: number) {
-  const c = (await settings()).connections.find((x) => x.id === id);
+  const c = allConnections(await settings()).find((x) => x.id === id);
   if (!c) throw Error("Could not find the server connection.");
   return connect(c, "").searchRepositories(q, page);
 }
 
 export async function discover(workspaceId: string, cwd?: string) {
   const cfg = await settings(),
+    connections = allConnections(cfg),
     [remotes, modules] = await Promise.all([
       workspaceRemotes(cwd),
       submoduleUrls(cwd),
@@ -269,7 +347,7 @@ export async function discover(workspaceId: string, cwd?: string) {
   const detected = new Set<(typeof choices)[number]>(),
     origins = new Set<(typeof choices)[number]>();
   for (const remote of remotes)
-    for (const c of cfg.connections) {
+    for (const c of connections) {
       const repo = repositoryFromRemote(remote.url, c);
       if (!repo) continue;
       const choice = add(c, repo);
@@ -277,9 +355,7 @@ export async function discover(workspaceId: string, cwd?: string) {
       if (remote.name === "origin") origins.add(choice);
     }
   const binding = cfg.bindings[workspaceId];
-  const boundConnection = cfg.connections.find(
-    (c) => c.id === binding?.connection,
-  );
+  const boundConnection = connections.find((c) => c.id === binding?.connection);
   const explicit = boundConnection && add(boundConnection, binding.repo);
   const candidates = origins.size ? origins : detected;
   const parent =
@@ -288,7 +364,7 @@ export async function discover(workspaceId: string, cwd?: string) {
   const submodules: { connection: string; repo: string }[] = [];
   for (const url of modules) {
     const remote = moduleRemote(url, parent?.url);
-    for (const c of cfg.connections) {
+    for (const c of connections) {
       const repo = repositoryFromRemote(remote, c);
       if (
         repo &&
@@ -300,7 +376,7 @@ export async function discover(workspaceId: string, cwd?: string) {
   return {
     choices,
     submodules,
-    connections: cfg.connections.map((c) => c.id),
+    connections: connections.map((c) => c.id),
     preferred: explicit || (candidates.size === 1 ? [...candidates][0] : null),
   };
 }
@@ -314,7 +390,7 @@ export async function resolveTarget(
 ) {
   const cfg = await settings();
   const bound = workspaceId ? cfg.bindings[workspaceId] : undefined;
-  const c = cfg.connections.find((x) => x.id === id);
+  const c = allConnections(cfg).find((x) => x.id === id);
   if (
     c &&
     ((browse && repository.safeParse(repo).success) ||

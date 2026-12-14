@@ -26,15 +26,15 @@ When the status is `running`, open the workspace Explorer and choose **＋ → F
 
 Verification checks the account identity. With a fine-grained personal access token, choose the right resource owner and target repositories on GitHub, then grant these repository permissions as needed. Organization approval and protected branch rules still apply.
 
-| Feature | Suggested GitHub repository permission |
-| --- | --- |
-| View issues, PRs, files, and commits | Issues, Pull requests, Contents: Read |
-| Create or close issues, manage comments and milestones | Issues: Read and write |
-| Submit PR reviews, change PR state | Pull requests: Read and write |
+| Feature                                                         | Suggested GitHub repository permission                                   |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| View issues, PRs, files, and commits                            | Issues, Pull requests, Contents: Read                                    |
+| Create or close issues, manage comments and milestones          | Issues: Read and write                                                   |
+| Submit PR reviews, change PR state                              | Pull requests: Read and write                                            |
 | Merge PRs, clean up same-repository source branches after merge | Contents: Read and write. The daemon needs Git for source branch cleanup |
-| View Actions runs, jobs, and logs | Actions: Read |
-| Trigger, cancel, or rerun workflows | Actions: Read and write |
-| View CI checks | Checks and Commit statuses: Read |
+| View Actions runs, jobs, and logs                               | Actions: Read                                                            |
+| Trigger, cancel, or rerun workflows                             | Actions: Read and write                                                  |
+| View CI checks                                                  | Checks and Commit statuses: Read                                         |
 
 [GitHub token settings](https://github.com/settings/personal-access-tokens) · [GitHub REST permission reference](https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens)
 
@@ -42,12 +42,19 @@ Verification checks the account identity. With a fine-grained personal access to
 
 Add a server on the same settings page. Choose the actual service type, enter a connection name (for example `team`), the instance root URL (for example `https://git.example.org`), and an access token issued by that instance. Verify and save. The instance URL may include a deployment subpath. Leave out the repository path and API suffix. Editing an existing connection with an empty token keeps the current credential. Configured servers can be verified, edited, or deleted individually.
 
+When the daemon has `FORGEJO_HOST` or `FORGEJO_URL` and `FORGEJO_TOKEN`, Forge creates a Forgejo server for it automatically. `FORGEJO_USERNAME` becomes the connection name when it is set. The server appears in settings and works without a saved token. The access token field also accepts an environment variable name, so entering `FORGEJO_TOKEN` stores `tokenEnv` and keeps the secret out of the config file. The settings row shows which variable a server uses.
+
 The daemon stores credentials in `~/.config/forge-desk/connections.json`. Files written by the plugin use mode `0600`, and tokens written directly into the file are plain text. Set `FORGE_DESK_CONFIG` to use another config file, or use `tokenEnv` to reference an environment variable visible to the daemon process:
 
 ```json
 {
   "connections": [
-    { "id": "team", "kind": "forgejo", "url": "https://git.example.org", "tokenEnv": "FORGE_DESK_TEAM_TOKEN" }
+    {
+      "id": "team",
+      "kind": "forgejo",
+      "url": "https://git.example.org",
+      "tokenEnv": "FORGE_DESK_TEAM_TOKEN"
+    }
   ]
 }
 ```

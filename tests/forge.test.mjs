@@ -2,6 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { matches } from "../server/config.ts";
 import { filePatch } from "../server/forge.ts";
+
+for (const key of [
+  "FORGEJO_HOST",
+  "FORGEJO_URL",
+  "FORGEJO_TOKEN",
+  "FORGEJO_USERNAME",
+])
+  delete process.env[key];
 const conn = {
   url: "https://forge.example.org/git",
   sshHosts: ["ssh.example.org"],

@@ -79,6 +79,7 @@ function Servers() {
     return (
       <ConnectionForm
         current={page.current}
+        defaults={rows?.find((r) => r.tokenEnv)}
         back={back}
         saved={(record, login) => {
           setRows((old) =>
@@ -184,7 +185,7 @@ function Servers() {
         )}
         {rows?.map((r, i) => (
           <ServerRow
-            key={JSON.stringify([r.id, r.kind, r.url])}
+            key={JSON.stringify([r.id, r.kind, r.url, r.tokenEnv])}
             r={r}
             wide={wide}
             divider={wide || i > 0}
@@ -282,6 +283,7 @@ function ServerRow({
           >
             {{ forgejo: "Forgejo", gitea: "Gitea", github: "GitHub" }[r.kind]} ·{" "}
             {r.url}
+            {r.tokenEnv ? " · " + r.tokenEnv : ""}
           </Text>
         )}
         {!!message && (
@@ -307,6 +309,7 @@ function ServerRow({
             style={{ flex: 2, color: c.foregroundMuted }}
           >
             {r.url}
+            {r.tokenEnv ? " · " + r.tokenEnv : ""}
           </Text>
         </>
       )}
@@ -376,10 +379,12 @@ function PageTitle({
 }
 function ConnectionForm({
   current,
+  defaults,
   back,
   saved,
 }: {
   current?: ConnectionSummary;
+  defaults?: ConnectionSummary;
   back: () => void;
   saved: (row: ConnectionSummary, login: string) => void;
 }) {
@@ -387,10 +392,12 @@ function ConnectionForm({
   const verify = useRpc(verifyConnection);
   const [id, setId] = useState(current?.id ?? "");
   const [kind, setKind] = useState<ConnectionSummary["kind"]>(
-    current?.kind ?? "forgejo",
+    current?.kind ?? defaults?.kind ?? "forgejo",
   );
-  const [url, setUrl] = useState(current?.url ?? "");
-  const [token, setToken] = useState("");
+  const [url, setUrl] = useState(current?.url ?? defaults?.url ?? "");
+  const [token, setToken] = useState(
+    current?.tokenEnv ?? defaults?.tokenEnv ?? "",
+  );
   const [message, report] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, fail] = useState("");
@@ -402,7 +409,13 @@ function ConnectionForm({
   async function submit(save: boolean) {
     setBusy(true);
     edited();
-    const record = { id: connectionId, url: url.trim(), kind };
+    const env = /^[A-Z_][A-Z0-9_]*$/.test(token) ? token : undefined;
+    const record = {
+      id: connectionId,
+      url: url.trim(),
+      kind,
+      ...(env ? { tokenEnv: env } : {}),
+    };
     try {
       const { login } = await verify({
         ...record,
@@ -423,11 +436,7 @@ function ConnectionForm({
       setBusy(false);
     }
   }
-  const disabled =
-    busy ||
-    !connectionId ||
-    !url.trim() ||
-    (!current && kind !== "github" && !token.trim());
+  const disabled = busy || !connectionId || !url.trim();
   return (
     <View style={{ gap: 10 }}>
       <PageTitle
@@ -489,11 +498,13 @@ function ConnectionForm({
           label={kind === "github" ? "GitHub access token" : "Access token"}
           secureTextEntry
           placeholder={
-            current
-              ? "Keep the existing credential"
-              : kind === "github"
-                ? "Leave empty to use the daemon's gh login"
-                : "Enter a token"
+            current?.tokenEnv
+              ? current.tokenEnv
+              : current
+                ? "Keep the existing credential"
+                : kind === "github"
+                  ? "Leave empty to use the daemon's gh login"
+                  : "Token or environment variable name, for example FORGEJO_TOKEN"
           }
           onChangeText={(v) => {
             edited();
